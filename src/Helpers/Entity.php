@@ -146,6 +146,7 @@ class Entity extends HelperBase {
       foreach ($values as $field => $value) {
         $entity->set($field, $value);
       }
+
       $entity->save();
     }, $properties, status: Reporter::UPDATED);
   }

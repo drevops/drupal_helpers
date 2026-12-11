@@ -90,7 +90,6 @@ class ConfigHelperTest extends KernelTestBase {
    * Tests importing a config from a module's config/install directory.
    */
   public function testImport(): void {
-    // Delete existing config, then re-import from system module.
     $this->configHelper->delete('system.logging');
 
     $this->configHelper->import('system', 'system.logging');
@@ -115,7 +114,6 @@ class ConfigHelperTest extends KernelTestBase {
    * Tests importing multiple configs at once.
    */
   public function testImportMultiple(): void {
-    // Delete existing configs, then re-import from system module.
     $this->configHelper->delete('system.logging');
     $this->configHelper->delete('system.cron');
 

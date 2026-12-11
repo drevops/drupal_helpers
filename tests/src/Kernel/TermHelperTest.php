@@ -37,7 +37,6 @@ class TermHelperTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('user');
 
-    // Create 'tags' vocabulary.
     $vocab_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
     $vocab_storage->create([
       'vid' => 'tags',
@@ -85,7 +84,6 @@ class TermHelperTest extends KernelTestBase {
 
     $this->assertCount(4, $terms);
 
-    // Find the parent and children.
     $terms_array = array_values($terms);
     $finance = $terms_array[0];
     $budgets = $terms_array[1];
@@ -95,7 +93,6 @@ class TermHelperTest extends KernelTestBase {
     $this->assertEquals('Budgets', $budgets->getName());
     $this->assertEquals('Grants', $grants->getName());
 
-    // Verify parent-child relationship.
     $parent_field = $budgets->get('parent')->first();
     $this->assertEquals((int) $finance->id(), (int) $parent_field->get('target_id')->getValue());
   }
@@ -104,20 +101,16 @@ class TermHelperTest extends KernelTestBase {
    * Tests that existing terms are preserved by default.
    */
   public function testCreateTreePreserveExisting(): void {
-    // Create 'News' first.
     $first_result = $this->termHelper->createTree('tags', ['News']);
     $first_terms = array_values($first_result);
     $original_tid = $first_terms[0]->id();
 
-    // Create tree again with 'News' included.
     $second_result = $this->termHelper->createTree('tags', ['News', 'Events']);
 
-    // Should have 2 terms total (no duplicate).
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $all_news = $storage->loadByProperties(['vid' => 'tags', 'name' => 'News']);
     $this->assertCount(1, $all_news);
 
-    // The existing term should be returned.
     $second_terms = array_values($second_result);
     $this->assertEquals($original_tid, $second_terms[0]->id());
   }
@@ -447,7 +440,6 @@ class TermHelperTest extends KernelTestBase {
    * Tests deleting terms in sandbox batch mode.
    */
   public function testDeleteAllSandbox(): void {
-    // Create 120+ terms.
     $names = [];
     for ($i = 0; $i < 125; $i++) {
       $names[] = 'Term ' . $i;
@@ -457,7 +449,6 @@ class TermHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $this->assertCount(125, $storage->loadByProperties(['vid' => 'tags']));
 
-    // Use sandbox batching.
     $sandbox = [];
     $this->termHelper->setSandbox($sandbox);
 

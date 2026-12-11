@@ -11,12 +11,13 @@ use Drupal\Core\Messenger\MessengerInterface;
 /**
  * Accumulates operation results for a single deploy hook run.
  *
- * One shared instance is injected into every helper, so all operations
- * performed during a run contribute to the same tally. Each recorded operation
- * bumps a per-status counter, is logged to the dedicated 'drupal_helpers'
- * channel, and is surfaced through the Messenger, which renders it for both CLI
- * (drush) and web (update.php) contexts. The tally is returned as a deploy
- * hook's output string via Helper::report().
+ * Every helper receives the same shared instance, so all operations in a run
+ * contribute to 1 tally. Helper::report() returns the tally as a deploy hook's
+ * output string.
+ *
+ * Each recorded operation increments a per-status counter and is logged to the
+ * dedicated 'drupal_helpers' channel. It is also added to the Messenger, which
+ * renders it for both CLI (drush) and web (update.php) contexts.
  *
  * The counting status (created, updated, ...) and the message severity (status,
  * warning, error) are independent: a "skipped" operation whose target was

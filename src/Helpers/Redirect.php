@@ -116,11 +116,7 @@ class Redirect extends HelperBase {
     $count = 0;
 
     foreach ($redirects as $redirect) {
-      $result = $this->create(
-        $redirect['source'],
-        $redirect['target'],
-        $redirect['status_code'] ?? 301,
-      );
+      $result = $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
 
       if ($result !== NULL) {
         $count++;
@@ -317,12 +313,12 @@ class Redirect extends HelperBase {
   /**
    * Parse, validate and batch-process a redirect CSV file.
    *
-   * Shared skeleton for importFromCsv() and deleteFromCsv(): the file is read
-   * once on the first call and each row is handed to the per-row handler. A
-   * handler that throws marks that row as failed - reported with its line
-   * number - without aborting the run. Per-status counts are accumulated in
-   * the sandbox, so a resumed batch still reports the whole run, not only the
-   * last chunk.
+   * Reads the file once on the first call and passes each row to the handler.
+   * A handler that throws marks its row as failed, reported with its line
+   * number, and the run continues.
+   *
+   * Per-status counts accumulate in the sandbox, so a resumed batch reports the
+   * whole run and not only the last chunk.
    *
    * @param string $file_path
    *   Absolute path to the CSV file.
@@ -334,15 +330,14 @@ class Redirect extends HelperBase {
    *   Summary message when finished, or NULL while in progress (sandbox mode).
    */
   protected function batchCsv(string $file_path, callable $handler): ?string {
+    $rows = [];
+
     if (!isset($this->sandbox['items'])) {
       $rows = $this->parseRows($file_path);
 
       if ($this->sandbox === NULL) {
         $this->csvTally = [];
       }
-    }
-    else {
-      $rows = [];
     }
 
     $process = function (array $row) use ($handler): void {

@@ -255,11 +255,9 @@ function parse_methods(string $source, array $skip_methods): array {
  *   "create(string $email, array $roles = []): UserInterface".
  */
 function build_signature(string $method_name, string $raw_params, string $return_type): string {
-  // Clean up parameter formatting.
   $params = trim($raw_params);
   // Collapse multi-line parameters into single line.
   $params = preg_replace('/\s+/', ' ', $params);
-  // Remove trailing comma.
   $params = rtrim((string) $params, ', ');
 
   return sprintf('%s(%s): %s', $method_name, $params, $return_type);
@@ -322,7 +320,6 @@ function parse_method_docblock(string $docblock): ?array {
     }
   }
 
-  // Clean up example indentation.
   if (!empty($result['example'])) {
     $result['example'] = dedent_code($result['example']);
   }
@@ -372,7 +369,6 @@ function dedent_code(string $code): string {
  *   Markdown content.
  */
 function render_info(array $info, string $base_path = __DIR__): string {
-  // Build index table.
   $index_rows = [];
   foreach ($info as $class_info) {
     $anchor = '#' . strtolower((string) $class_info['name']);
@@ -391,7 +387,6 @@ function render_info(array $info, string $base_path = __DIR__): string {
 
   $output .= PHP_EOL . '---' . PHP_EOL;
 
-  // Build detailed sections.
   foreach ($info as $class_info) {
     $output .= PHP_EOL . sprintf('### %s', $class_info['name']) . PHP_EOL . PHP_EOL;
     $output .= sprintf('[Source](%s)', $class_info['source']) . PHP_EOL . PHP_EOL;

@@ -57,7 +57,7 @@ trait TreeExportTrait {
    *   Internal parameter for recursion. Current nesting depth.
    *
    * @return string
-   *   PHP array literal with two-space indentation and trailing commas.
+   *   PHP array literal with 2-space indentation and trailing commas.
    */
   protected function renderPhp(array $tree, int $depth = 0): string {
     if ($tree === []) {

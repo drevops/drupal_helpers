@@ -31,9 +31,7 @@
 <details>
   <summary>🎯 <strong>Static facade for clean deploy hooks</strong></summary>
 
-Access all helpers through `Helper::term()`, `Helper::config()`, etc. - no
-need to inject services or know container names. One `use` statement is all
-you need.
+Access every helper through a static method on `Helper`, such as `Helper::term()` or `Helper::config()`. The facade resolves each service by its container name, so a deploy hook needs only 1 `use` statement.
 
 ```php
 use Drupal\drupal_helpers\Helper;
@@ -95,9 +93,7 @@ function my_module_deploy_001(array &$sandbox): ?string {
 }
 ```
 
-Pass `continue_on_error: TRUE` to the batch helpers to tolerate per-item
-failures: each is reported as a warning and counted, and the run keeps going
-instead of aborting.
+Pass `continue_on_error: TRUE` to a batch helper, such as `batchQuery()`, to keep the run going past per-item failures. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
 
 </details>
 
@@ -140,14 +136,22 @@ services:
 <details>
   <summary>🛡️ <strong>Module requirement checking</strong></summary>
 
-Helpers that depend on contrib modules (e.g., Redirect requires the `redirect`
-module) declare their requirements via `requiredModules()`. The facade checks
-these at access time and throws a clear error if a module is missing - no
-cryptic "service not found" exceptions.
+Each helper that depends on a module declares it in `requiredModules()`:
+
+- Block needs `block`.
+- Redirect needs the contrib `redirect` module.
+- Role needs `user`.
+- Translation needs `locale`.
+
+When you access 1 of these helpers through the facade, the facade throws a `RuntimeException` that names each missing module.
 
 </details>
 
 ## Installation
+
+Drupal Helpers runs on Drupal 10.3 or later, up to Drupal 12. It needs PHP 8.3 or later, and each Drupal version also sets its own PHP minimum. The Redirect helper also needs the [Redirect](https://www.drupal.org/project/redirect) module.
+
+Install the module with Composer and enable it with Drush:
 
 ```bash
 composer require drupal/drupal_helpers
@@ -1037,10 +1041,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
-
-## Updating the scaffold
-
-To pull the latest development-environment infrastructure from the template into this project, ask Claude Code to "update scaffold" - see [`AGENTS.md`](AGENTS.md) for details.
 
 ---
 _This repository was created using the [Eddy](https://github.com/drevops/eddy) project template_

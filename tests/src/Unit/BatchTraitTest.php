@@ -158,7 +158,6 @@ class BatchTraitTest extends TestCase {
     $this->assertStringContainsString('120', $result);
     $this->assertStringContainsString('records', $result);
 
-    // Verify all items were processed in order.
     /** @phpstan-ignore method.impossibleType */
     $this->assertSame($items, $processed);
   }
@@ -227,7 +226,6 @@ class BatchTraitTest extends TestCase {
 
     $this->assertCount(3, $captured_contexts);
 
-    // Verify results accumulate by reference.
     $this->assertSame(['a_done', 'b_done', 'c_done'], $captured_contexts[2]['results']);
   }
 
@@ -304,7 +302,6 @@ class BatchTraitTest extends TestCase {
       $processed_entities[] = $entity;
     };
 
-    // Iterate until sandbox is complete.
     $result = NULL;
     $iterations = 0;
     while ($result === NULL && $iterations < 10) {

@@ -35,7 +35,6 @@ class UserHelperTest extends KernelTestBase {
     $this->installEntitySchema('user');
     $this->installConfig(['user']);
 
-    // Create 'editor' and 'administrator' roles.
     $role_storage = $this->container->get('entity_type.manager')->getStorage('user_role');
     $role_storage->create(['id' => 'editor', 'label' => 'Editor'])->save();
     $role_storage->create(['id' => 'administrator', 'label' => 'Administrator'])->save();
@@ -110,7 +109,6 @@ class UserHelperTest extends KernelTestBase {
 
     $this->userHelper->assignRoles('noroles@example.com', ['editor', 'administrator']);
 
-    // Reload the user entity.
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache([$user->id()]);
     $reloaded = $storage->load($user->id());
@@ -140,7 +138,6 @@ class UserHelperTest extends KernelTestBase {
 
     $this->userHelper->removeRoles('roled@example.com', ['editor', 'administrator']);
 
-    // Reload the user entity.
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache([$user->id()]);
     $reloaded = $storage->load($user->id());

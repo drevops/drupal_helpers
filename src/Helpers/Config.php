@@ -36,13 +36,13 @@ class Config {
   /**
    * Set a value in a configuration object, optionally guarded.
    *
-   * With no $expected argument the value is written unconditionally. Pass
-   * $expected to guard the write against clobbering a value that has drifted
-   * from what the caller assumed: the change applies only when the live value
-   * equals $expected. On a mismatch the write is skipped and reported as a
-   * warning describing the difference; when the target value is already in
-   * place the call is an idempotent no-op that still reports success. Any
-   * $expected value enables the guard, including NULL.
+   * With no $expected argument, the value is written unconditionally. Any
+   * $expected value enables a guard, including NULL.
+   *
+   * A guarded write applies only when the live value equals $expected. On a
+   * mismatch, the write is skipped and reported as a warning with both values.
+   * When a guarded call finds the live value already equal to $value, the call
+   * is an idempotent no-op reported as skipped at status severity.
    *
    * @code
    * // Unconditional write:

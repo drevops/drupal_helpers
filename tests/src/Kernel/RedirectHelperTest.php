@@ -204,7 +204,6 @@ class RedirectHelperTest extends KernelTestBase {
     /** @phpstan-ignore method.alreadyNarrowedType */
     $this->assertNotNull($result);
 
-    // Reset entity cache and verify all deleted.
     $storage->resetCache();
     $all = $storage->loadMultiple();
     /** @phpstan-ignore method.impossibleType */
