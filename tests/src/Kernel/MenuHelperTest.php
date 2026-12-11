@@ -35,7 +35,6 @@ class MenuHelperTest extends KernelTestBase {
     $this->installEntitySchema('menu_link_content');
     $this->installConfig(['system']);
 
-    // Create the 'main' menu if it does not exist.
     $menu_storage = $this->container->get('entity_type.manager')->getStorage('menu');
     if (!$menu_storage->load('main')) {
       $menu_storage->create([
@@ -90,10 +89,8 @@ class MenuHelperTest extends KernelTestBase {
 
     $this->assertCount(3, $links);
 
-    // Parent link.
     $this->assertEquals('About', $links[0]->getTitle());
 
-    // Children should reference the parent.
     $parent_plugin_id = 'menu_link_content:' . $links[0]->uuid();
     $this->assertEquals($parent_plugin_id, $links[1]->get('parent')->value);
     $this->assertEquals($parent_plugin_id, $links[2]->get('parent')->value);
@@ -445,7 +442,6 @@ class MenuHelperTest extends KernelTestBase {
    * Tests deleting menu links in sandbox batch mode.
    */
   public function testDeleteTreeSandbox(): void {
-    // Create 120+ menu links.
     $tree = [];
     for ($i = 0; $i < 125; $i++) {
       $tree['Link ' . $i] = '/link-' . $i;
@@ -455,7 +451,6 @@ class MenuHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertCount(125, $storage->loadByProperties(['menu_name' => 'main']));
 
-    // Use sandbox batching.
     $sandbox = [];
     $this->menuHelper->setSandbox($sandbox);
 

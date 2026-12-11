@@ -242,9 +242,8 @@ class Field extends HelperBase {
     $field_storage = $field_storage_config_storage->load($entity_type . '.' . $field_name);
 
     if ($field_storage instanceof FieldStorageConfigInterface) {
-      // A storage's type is immutable and shared across every bundle, so a
-      // requested type that differs from the existing one cannot be honored and
-      // would otherwise be silently ignored.
+      // A storage's type is immutable and shared across every bundle. A
+      // different requested type cannot apply and would be ignored silently.
       if ($field_storage->getType() !== $settings['type']) {
         throw new \InvalidArgumentException(sprintf('Field storage "%s.%s" already exists with type "%s" and cannot be created as "%s".', $entity_type, $field_name, $field_storage->getType(), $settings['type']));
       }
@@ -349,10 +348,9 @@ class Field extends HelperBase {
   /**
    * Purge all field data left behind by a delete.
    *
-   * Deleting a field storage or instance only marks its data for removal, so a
-   * single batch would leave records behind once a field holds more than one
-   * batch. Purging in a loop until the deleted-fields repository is empty keeps
-   * the "purged data" status message truthful regardless of record count.
+   * Deleting a field storage or instance only marks its data for removal, and
+   * 1 purge batch leaves records behind when a field holds more than 1 batch.
+   * The loop purges until the deleted-fields repository is empty.
    */
   protected function purge(): void {
     do {

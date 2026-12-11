@@ -163,14 +163,16 @@ class Module {
   /**
    * Force-remove a module whose code is missing but is still in the database.
    *
-   * The native module installer refuses to uninstall a module it cannot find
-   * on disk, leaving orphaned traces behind. This reproduces the parts of a
-   * normal uninstall that do not need the module's code: dependent config is
-   * repaired, the module's own config is removed, its schema version and
-   * post-update bookkeeping are cleared, caches are flushed and routes are
-   * rebuilt. The module's own hook_uninstall() and hook_schema() teardown
-   * cannot run, so the caller-supplied callback must remove any leftover
-   * database tables or data the module owned.
+   * The module installer does not uninstall a module whose code is missing from
+   * disk, so the module's traces stay in the database.
+   *
+   * This method reproduces the parts of a normal uninstall that do not need the
+   * module's code: dependent config is repaired, the module's own config is
+   * removed, its schema version and post-update records are cleared, caches
+   * are flushed and routes are rebuilt.
+   *
+   * The module's hook_uninstall() and hook_schema() teardown cannot run, so the
+   * callback must remove any leftover database tables or data it owned.
    *
    * @param string $module
    *   Module machine name.
@@ -205,11 +207,13 @@ class Module {
   /**
    * Remove and repair configuration owned by or depending on a module.
    *
-   * Reproduces the dependency repair and config removal a normal uninstall
-   * performs through the config manager, without resolving the module's path:
-   * a missing module has no path, and requesting one would emit a "missing
-   * from the file system" warning. The config manager's own uninstall() only
-   * needs that path for a schema-cache refresh a codeless module never needs.
+   * Reproduces the dependency repair and config removal that a normal uninstall
+   * performs through the config manager, without resolving the module's path.
+   * A missing module has no path, and requesting one emits a "missing from the
+   * file system" warning.
+   *
+   * ConfigManager::uninstall() needs the path only for a schema-cache refresh,
+   * which a codeless module does not need.
    *
    * Config entities that depend on the module are fixed or deleted, and the
    * module's own simple configuration is removed from the default collection
@@ -260,9 +264,9 @@ class Module {
   /**
    * Get the list of installed modules from configuration.
    *
-   * Reads core.extension directly rather than the module handler: the module
-   * handler cannot see a module whose code is missing, so it cannot tell an
-   * orphaned-in-database module apart from a fully absent one.
+   * Reads core.extension directly. The module handler omits modules whose code
+   * is missing, so it cannot distinguish a module still recorded in the
+   * database from a fully absent one.
    *
    * @return array<string, int>
    *   Installed module machine names keyed to their weight.
@@ -287,9 +291,9 @@ class Module {
   /**
    * Check whether a module's code is present on disk.
    *
-   * Rescans the extension list first so a module added to or removed from the
-   * filesystem during the same request is detected, rather than relying on the
-   * list discovered when the container was built.
+   * Resets the extension list first, so a module added to or removed from the
+   * filesystem during the same request is detected. The list discovered when
+   * the container was built does not include that change.
    *
    * @param string $module
    *   Module machine name.

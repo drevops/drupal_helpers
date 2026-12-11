@@ -136,8 +136,8 @@ class ModuleHelperTest extends KernelTestBase {
     $this->container->get('config.storage')->createCollection('language.xx')->write('ghost_module.settings', ['foo' => 'bar']);
 
     // Seed a custom table the module's hook_install() would have created. The
-    // helper cannot know about it, so the callback stands in for the module's
-    // unavailable hook_uninstall() and drops it.
+    // helper cannot know about this table, so the callback drops it in place
+    // of the module's unavailable hook_uninstall().
     $schema = $this->container->get('database')->schema();
     $schema->createTable('ghost_module_data', ['fields' => ['id' => ['type' => 'int', 'not null' => TRUE]]]);
     $this->assertTrue($schema->tableExists('ghost_module_data'));
@@ -155,7 +155,7 @@ class ModuleHelperTest extends KernelTestBase {
     $this->assertTrue($this->container->get('config.factory')->get('ghost_module.settings')->isNew());
     $this->assertFalse($this->container->get('config.storage')->createCollection('language.xx')->exists('ghost_module.settings'));
 
-    // The callback cleaned up what the helper could not: the planted table.
+    // The callback dropped the planted table, which the helper cannot remove.
     $this->assertSame('ghost_module', $this->container->get('state')->get('ghost_module_removed'));
     $this->assertFalse($this->container->get('database')->schema()->tableExists('ghost_module_data'));
 
