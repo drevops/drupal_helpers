@@ -450,7 +450,7 @@ class Menu extends HelperBase {
     }
 
     if ($path === '<front>' || $path === '<nolink>') {
-      return 'route:<' . trim($path, '<>') . '>';
+      return 'route:' . $path;
     }
 
     if (!str_starts_with($path, '/')) {

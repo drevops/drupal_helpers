@@ -390,8 +390,7 @@ class Field extends HelperBase {
    *   TRUE when deleted field or field storage definitions remain.
    */
   protected function hasPendingPurge(): bool {
-    return $this->deletedFieldsRepository->getFieldDefinitions() !== []
-      || $this->deletedFieldsRepository->getFieldStorageDefinitions() !== [];
+    return $this->deletedFieldsRepository->getFieldDefinitions() !== [] || $this->deletedFieldsRepository->getFieldStorageDefinitions() !== [];
   }
 
 }

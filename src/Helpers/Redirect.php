@@ -116,11 +116,7 @@ class Redirect extends HelperBase {
     $count = 0;
 
     foreach ($redirects as $redirect) {
-      $result = $this->create(
-        $redirect['source'],
-        $redirect['target'],
-        $redirect['status_code'] ?? 301,
-      );
+      $result = $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
 
       if ($result !== NULL) {
         $count++;
@@ -215,6 +211,7 @@ class Redirect extends HelperBase {
       throw new \RuntimeException(sprintf('Cannot open CSV file for writing: %s', $file_path));
     }
     // @codeCoverageIgnoreEnd
+
     $count = 0;
 
     foreach (array_chunk($ids, max(1, $this->batchSize)) as $chunk) {
@@ -334,15 +331,14 @@ class Redirect extends HelperBase {
    *   Summary message when finished, or NULL while in progress (sandbox mode).
    */
   protected function batchCsv(string $file_path, callable $handler): ?string {
+    $rows = [];
+
     if (!isset($this->sandbox['items'])) {
       $rows = $this->parseRows($file_path);
 
       if ($this->sandbox === NULL) {
         $this->csvTally = [];
       }
-    }
-    else {
-      $rows = [];
     }
 
     $process = function (array $row) use ($handler): void {

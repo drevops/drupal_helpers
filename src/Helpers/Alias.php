@@ -321,12 +321,13 @@ class Alias extends HelperBase {
    *   If the file cannot be read.
    */
   public function importFromCsv(string $file_path): ?string {
+    $rows = [];
+
     if (!isset($this->sandbox['items'])) {
       if (!is_readable($file_path)) {
         throw new \RuntimeException(sprintf('Cannot read CSV file: %s', $file_path));
       }
 
-      $rows = [];
       $handle = fopen($file_path, 'r');
 
       if ($handle === FALSE) {
@@ -349,9 +350,6 @@ class Alias extends HelperBase {
       }
 
       fclose($handle);
-    }
-    else {
-      $rows = [];
     }
 
     // The per-row create() already reports each alias, so the batch itself
