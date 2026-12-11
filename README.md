@@ -1032,7 +1032,11 @@ Helper::user()->removeRoles('admin@example.com', ['administrator']);
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards, and running the tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
+
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Updating the scaffold
 

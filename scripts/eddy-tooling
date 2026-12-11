@@ -53,7 +53,7 @@ function main(): int {
     return 1;
   }
 
-  $encoded = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+  $encoded = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
 
   if (is_current($encoded)) {
     return 0;
@@ -64,13 +64,13 @@ function main(): int {
   // Composer keeps an installed package whose version is unchanged, even when
   // its patches changed, and keeps an existing bin proxy, so the previous
   // install is removed first.
-  remove_path(PACKAGE_DIR);
+  foreach ([PACKAGE_DIR, ...(glob(BIN_DIR . '/eddy-*') ?: []), PATCHES_LOCK] as $path) {
+    if (!remove_path($path)) {
+      fail(sprintf('Unable to remove %s.', $path));
 
-  foreach (glob(BIN_DIR . '/eddy-*') ?: [] as $bin) {
-    remove_path($bin);
+      return 1;
+    }
   }
-
-  remove_path(PATCHES_LOCK);
 
   if (!is_dir('vendor')) {
     @mkdir('vendor', 0755, TRUE);
@@ -86,7 +86,10 @@ function main(): int {
 
   if ($exit_code !== 0) {
     // The manifest marks a completed install, so a failed one leaves none.
-    remove_path(MANIFEST);
+    if (!remove_path(MANIFEST)) {
+      fail(sprintf('Unable to remove %s.', MANIFEST));
+    }
+
     fail(sprintf('Unable to install %s.', PACKAGE));
 
     return $exit_code;
@@ -249,7 +252,11 @@ function composer(string $arguments): int {
     putenv('COMPOSER_AUTH=' . json_encode(['github-oauth' => ['github.com' => $token]], JSON_THROW_ON_ERROR));
   }
 
-  $command = sprintf('COMPOSER=%s composer %s', escapeshellarg(MANIFEST), $arguments);
+  // The variable is set in the environment rather than as a command prefix,
+  // which 'cmd.exe' on Windows does not support.
+  putenv('COMPOSER=' . MANIFEST);
+
+  $command = 'composer ' . $arguments;
   $exit_code = 0;
 
   if (getenv('DEBUG') === '1') {
@@ -273,35 +280,44 @@ function composer(string $arguments): int {
  * Remove a file, a symlink or a directory tree.
  *
  * A symlink is removed without following it, so a symlinked package keeps its
- * sources.
+ * sources. On Windows, a directory symlink or junction is a directory whose
+ * real path is its target, and only rmdir() removes it. Composer links a
+ * package with a junction there.
  *
  * @param string $path
  *   The path to remove.
+ *
+ * @return bool
+ *   TRUE when the path is gone or never existed, FALSE when a directory
+ *   can't be listed or an entry can't be removed. The removal stops at the
+ *   first entry that fails.
  */
-function remove_path(string $path): void {
-  if (is_link($path) || is_file($path)) {
-    unlink($path);
+function remove_path(string $path): bool {
+  if (PHP_OS_FAMILY === 'Windows' && is_dir($path) && realpath($path) !== realpath(dirname($path)) . DIRECTORY_SEPARATOR . basename($path)) {
+    return @rmdir($path);
+  }
 
-    return;
+  if (is_link($path) || is_file($path)) {
+    return @unlink($path);
   }
 
   if (!is_dir($path)) {
-    return;
+    return TRUE;
   }
 
-  $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+  $entries = @scandir($path);
 
-  /** @var \SplFileInfo $item */
-  foreach ($items as $item) {
-    if ($item->isDir() && !$item->isLink()) {
-      rmdir($item->getPathname());
-    }
-    else {
-      unlink($item->getPathname());
+  if ($entries === FALSE) {
+    return FALSE;
+  }
+
+  foreach (array_diff($entries, ['.', '..']) as $entry) {
+    if (!remove_path($path . '/' . $entry)) {
+      return FALSE;
     }
   }
 
-  rmdir($path);
+  return @rmdir($path);
 }
 
 /**
@@ -335,9 +351,9 @@ function fail(string $message): void {
  */
 function status(string $color, string $line): void {
   $term = getenv('TERM');
-  $colored = $term !== FALSE && $term !== 'dumb' && function_exists('posix_isatty') && @posix_isatty(STDOUT);
+  $colored = $term !== FALSE && $term !== 'dumb' && stream_isatty(STDOUT);
 
-  echo ($colored ? "\033[" . $color . 'm' . $line . "\033[0m" : $line) . PHP_EOL;
+  echo ($colored ? "\033[" . $color . 'm' . $line . "\033[0m" : $line) . "\n";
 }
 
 // PHPUnit loads this file to call main() directly, so it runs only outside it.
