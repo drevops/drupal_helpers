@@ -110,13 +110,16 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
   - Drupal 10 on PHP 8.3-8.4
   - Drupal 11 on PHP 8.3-8.5
   - Drupal 12 on PHP 8.5
-- **Automated deployment**: Mirror to Drupal.org after CI passes
+- **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch
+- **Workflow permissions**: Every workflow starts from `permissions: {}` and grants each job only what it needs
+- **Releases**: `RELEASING.md` describes the release flow and `SECURITY.md` the security policy
 
 ## Important Notes
 
 - The `build/` directory contains the assembled Drupal site
 - Extension files are symlinked from root into `build/web/modules/custom/`
-- SQLite database created in `/tmp/site_drupal_helpers.sqlite`
+- `assemble` links each top-level file and directory of the project on its own, apart from `build/`, `vendor/` and names that start with a dot, so a top-level entry added after the build, such as a new `components/` or `templates/` directory, stays invisible to Drupal until `assemble`, `start` and `provision` run again. `assemble` replaces `build/`, including the site's `settings.php`, so `provision` reinstalls the site in a fresh database
+- SQLite database created in `/tmp/site_drupal_helpers.sqlite`, or in `build/site_drupal_helpers.sqlite` on Windows
 - The PHP quality tools run from within the `build/` directory
 - The `docs.php` script generates API reference documentation in the README from helper class docblocks. The lint step verifies the README is up to date with `php docs.php --fail-on-change`
 
