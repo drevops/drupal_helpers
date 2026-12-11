@@ -242,6 +242,10 @@ php -d pcov.directory=.. vendor/bin/phpunit --filter=MyUnitTest::testSomething
 
 Pull requests are tested against PHP 8.3-8.5 and Drupal 10-12 in CI.
 
+## Update the scaffold
+
+To pull the latest development environment from the [Eddy](https://github.com/drevops/eddy) template into this project, ask Claude Code to "update scaffold". [`AGENTS.md`](AGENTS.md#updating-the-scaffold) lists the steps it follows.
+
 ## Repository settings
 
 Maintainers turn on these settings in the repository's **Settings**, so the workflows and the release flow in [RELEASING.md](RELEASING.md) run with the least access they need:
