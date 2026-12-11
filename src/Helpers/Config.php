@@ -41,8 +41,8 @@ class Config {
    *
    * A guarded write applies only when the live value equals $expected. On a
    * mismatch, the write is skipped and reported as a warning with both values.
-   * When the live value already equals $value, the call is an idempotent no-op
-   * that still reports success.
+   * When a guarded call finds the live value already equal to $value, the call
+   * is an idempotent no-op reported as skipped at status severity.
    *
    * @code
    * // Unconditional write:

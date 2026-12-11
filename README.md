@@ -149,7 +149,7 @@ When you access 1 of these helpers through the facade, the facade throws a `Runt
 
 ## Installation
 
-Drupal Helpers runs on Drupal 10.3 or later, up to Drupal 12, with PHP 8.3 or later. The Redirect helper also needs the [Redirect](https://www.drupal.org/project/redirect) module.
+Drupal Helpers runs on Drupal 10.3 or later, up to Drupal 12. It needs PHP 8.3 or later, and each Drupal version also sets its own PHP minimum. The Redirect helper also needs the [Redirect](https://www.drupal.org/project/redirect) module.
 
 Install the module with Composer and enable it with Drush:
 
