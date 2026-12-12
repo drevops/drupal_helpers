@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\drupal_helpers\Helpers;
 
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\drupal_helpers\Traits\PathUriTrait;
 use Drupal\drupal_helpers\Traits\TreeExportTrait;
 use Drupal\drupal_helpers\Traits\TreeSyncTrait;
 use Drupal\menu_link_content\MenuLinkContentInterface;
@@ -14,6 +15,7 @@ use Drupal\menu_link_content\MenuLinkContentInterface;
  */
 class Menu extends HelperBase {
 
+  use PathUriTrait;
   use TreeExportTrait;
   use TreeSyncTrait;
 
@@ -431,59 +433,6 @@ class Menu extends HelperBase {
     ]));
 
     return $link;
-  }
-
-  /**
-   * Convert a path string to a URI suitable for menu links.
-   *
-   * @param string $path
-   *   A path like '/about', '<front>', or 'https://example.com'.
-   *
-   * @return string
-   *   URI string (internal:/, entity:node/1, or https://...).
-   */
-  protected function pathToUri(string $path): string {
-    // Pass through anything already carrying a URI scheme (internal:, entity:,
-    // mailto:, tel:, https:, ...) so it round-trips with uriToPath().
-    if (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $path) === 1) {
-      return $path;
-    }
-
-    if ($path === '<front>' || $path === '<nolink>') {
-      return 'route:' . $path;
-    }
-
-    if (!str_starts_with($path, '/')) {
-      $path = '/' . $path;
-    }
-
-    return 'internal:' . $path;
-  }
-
-  /**
-   * Convert a menu link URI back to a path string.
-   *
-   * Inverse of pathToUri(): 'internal:/about' becomes '/about' and
-   * 'route:<front>' becomes '<front>'. External, 'entity:' and other 'route:'
-   * or 'base:' URIs are returned unchanged.
-   *
-   * @param string $uri
-   *   A menu link URI like 'internal:/about', 'route:<front>' or
-   *   'https://example.com'.
-   *
-   * @return string
-   *   Path string suitable for pathToUri().
-   */
-  protected function uriToPath(string $uri): string {
-    if (str_starts_with($uri, 'internal:')) {
-      return substr($uri, strlen('internal:'));
-    }
-
-    if (str_starts_with($uri, 'route:<') && str_ends_with($uri, '>')) {
-      return substr($uri, strlen('route:'));
-    }
-
-    return $uri;
   }
 
 }

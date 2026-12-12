@@ -217,15 +217,17 @@ class RedirectHelperTest extends KernelTestBase {
     $this->redirectHelper->create('old-page', '/new-page');
     $this->redirectHelper->create('legacy', 'https://example.com', 302);
     $this->redirectHelper->create('vieux', '/nouveau', 301, TRUE, 'fr');
+    $this->redirectHelper->create('home', '<front>');
 
     $csv_path = $this->tempFile();
     $result = $this->redirectHelper->exportToCsv($csv_path);
 
-    $this->assertStringContainsString('Exported 3 redirects', $result);
+    $this->assertStringContainsString('Exported 4 redirects', $result);
     $this->assertEquals([
       ['old-page', '/new-page', '301', 'und'],
       ['legacy', 'https://example.com', '302', 'und'],
       ['vieux', '/nouveau', '301', 'fr'],
+      ['home', '<front>', '301', 'und'],
     ], $this->readCsv($csv_path));
 
     unlink($csv_path);
@@ -260,6 +262,8 @@ class RedirectHelperTest extends KernelTestBase {
     $this->redirectHelper->create('a', '/target-a');
     $this->redirectHelper->create('b', 'https://example.com/b', 302);
     $this->redirectHelper->create('c', '/target-c', 301, TRUE, 'fr');
+    $this->redirectHelper->create('d', '<front>');
+    $this->redirectHelper->create('e', 'entity:node/1');
 
     $before = $this->snapshotRedirects();
 
@@ -570,6 +574,16 @@ class RedirectHelperTest extends KernelTestBase {
     $redirect = $this->redirectHelper->create('source-six', 'route:<front>', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
+
+    // Front page placeholder maps to its route URI.
+    $redirect = $this->redirectHelper->create('source-seven', '<front>', 301, FALSE);
+    $this->assertInstanceOf(RedirectEntity::class, $redirect);
+    $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
+
+    // Any other scheme passes through unchanged.
+    $redirect = $this->redirectHelper->create('source-eight', 'mailto:info@example.com', 301, FALSE);
+    $this->assertInstanceOf(RedirectEntity::class, $redirect);
+    $this->assertEquals('mailto:info@example.com', $redirect->get('redirect_redirect')->uri);
   }
 
   /**

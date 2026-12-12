@@ -155,16 +155,6 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
-   * Tests the URI-to-path inverse used by export.
-   */
-  public function testUriToPath(): void {
-    $this->assertSame('/new-page', $this->invoke('uriToPath', 'internal:/new-page'));
-    $this->assertSame('https://example.com', $this->invoke('uriToPath', 'https://example.com'));
-    $this->assertSame('entity:node/1', $this->invoke('uriToPath', 'entity:node/1'));
-    $this->assertSame('route:<front>', $this->invoke('uriToPath', 'route:<front>'));
-  }
-
-  /**
    * Tests validating and normalizing a well-formed import row.
    */
   public function testValidateImportRow(): void {
