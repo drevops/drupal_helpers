@@ -74,7 +74,29 @@ class Redirect extends HelperBase {
    *   language when skipped.
    */
   public function create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): mixed {
-    return $this->createOrLoad($source_path, $target_path, $status_code, $skip_existing, $langcode)[0];
+    $source_path = ltrim($source_path, '/');
+    $langcode ??= LanguageInterface::LANGCODE_NOT_SPECIFIED;
+
+    if ($skip_existing) {
+      $existing = $this->loadRedirects($source_path, $langcode);
+      if ($existing !== []) {
+        $this->reporter->skipped($this->t('Redirect from "@source" already exists - skipped.', [
+          '@source' => $source_path,
+        ]));
+
+        return reset($existing);
+      }
+    }
+
+    $redirect = $this->saveRedirect($source_path, $target_path, $status_code, $langcode);
+
+    $this->reporter->created($this->t('Created @code redirect: "@source" -> "@target".', [
+      '@code' => $status_code,
+      '@source' => $source_path,
+      '@target' => $target_path,
+    ]));
+
+    return $redirect;
   }
 
   /**
@@ -99,60 +121,15 @@ class Redirect extends HelperBase {
    *   Number of created redirects.
    */
   public function createMultiple(array $redirects): int {
-    $count = 0;
+    // create() records each new redirect as created, so the change in that
+    // count excludes skipped sources.
+    $before = $this->reporter->count(Reporter::CREATED);
 
     foreach ($redirects as $redirect) {
-      [, $created] = $this->createOrLoad($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
-
-      if ($created) {
-        $count++;
-      }
+      $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
     }
 
-    return $count;
-  }
-
-  /**
-   * Create a redirect, or load the existing one when skipping existing.
-   *
-   * @param string $source_path
-   *   Source path.
-   * @param string $target_path
-   *   Redirect target path.
-   * @param int $status_code
-   *   HTTP status code.
-   * @param bool $skip_existing
-   *   If TRUE, return the existing redirect for the source instead of creating.
-   * @param string|null $langcode
-   *   Language code the redirect applies to, or NULL for all languages.
-   *
-   * @return array{0: \Drupal\Core\Entity\EntityInterface, 1: bool}
-   *   Tuple of the redirect entity and whether it was created.
-   */
-  protected function createOrLoad(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): array {
-    $source_path = ltrim($source_path, '/');
-    $langcode ??= LanguageInterface::LANGCODE_NOT_SPECIFIED;
-
-    if ($skip_existing) {
-      $existing = $this->loadRedirects($source_path, $langcode);
-      if ($existing !== []) {
-        $this->reporter->skipped($this->t('Redirect from "@source" already exists - skipped.', [
-          '@source' => $source_path,
-        ]));
-
-        return [reset($existing), FALSE];
-      }
-    }
-
-    $redirect = $this->saveRedirect($source_path, $target_path, $status_code, $langcode);
-
-    $this->reporter->created($this->t('Created @code redirect: "@source" -> "@target".', [
-      '@code' => $status_code,
-      '@source' => $source_path,
-      '@target' => $target_path,
-    ]));
-
-    return [$redirect, TRUE];
+    return $this->reporter->count(Reporter::CREATED) - $before;
   }
 
   /**
