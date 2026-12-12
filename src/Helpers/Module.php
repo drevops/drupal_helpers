@@ -114,8 +114,9 @@ class Module {
    *   Module machine name.
    * @param callable|null $callback
    *   Optional callback invoked with the module machine name only when the
-   *   module is force-removed because its code is missing. Use it to leave the
-   *   traces the module's own hook_uninstall() would have left behind.
+   *   module is force-removed because its code is missing. Use it to remove the
+   *   tables and data that the module's own hook_uninstall() would have
+   *   removed.
    *
    * @return string
    *   Human-readable status message describing what happened.

@@ -69,8 +69,9 @@ class Redirect extends HelperBase {
    * @param string|null $langcode
    *   Language code the redirect applies to, or NULL for all languages.
    *
-   * @return \Drupal\Core\Entity\EntityInterface|null
-   *   Created redirect entity or NULL if skipped.
+   * @return \Drupal\Core\Entity\EntityInterface
+   *   The created redirect, or the existing redirect for the source and
+   *   language when skipped.
    */
   public function create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): mixed {
     $source_path = ltrim($source_path, '/');
@@ -101,6 +102,8 @@ class Redirect extends HelperBase {
   /**
    * Create multiple redirects.
    *
+   * Sources that already have a redirect are skipped and not counted.
+   *
    * @code
    * Helper::redirect()->createMultiple([
    *   ['source' => 'old-page', 'target' => '/new-page'],
@@ -118,17 +121,15 @@ class Redirect extends HelperBase {
    *   Number of created redirects.
    */
   public function createMultiple(array $redirects): int {
-    $count = 0;
+    // create() records each new redirect as created, so the change in that
+    // count excludes skipped sources.
+    $before = $this->reporter->count(Reporter::CREATED);
 
     foreach ($redirects as $redirect) {
-      $result = $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
-
-      if ($result !== NULL) {
-        $count++;
-      }
+      $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
     }
 
-    return $count;
+    return $this->reporter->count(Reporter::CREATED) - $before;
   }
 
   /**

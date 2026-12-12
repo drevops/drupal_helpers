@@ -123,6 +123,26 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
+   * Tests that createMultiple() counts only the redirects it created.
+   */
+  public function testCreateMultipleCountsOnlyCreated(): void {
+    $existing = $this->createMock(ContentEntityInterface::class);
+    $entity = $this->createMock(ContentEntityInterface::class);
+    $storage = $this->mockStorage();
+    $storage->method('loadByProperties')->willReturnCallback(fn(array $properties): array => $properties['redirect_source__path'] === 'existing' ? [$existing] : []);
+    $storage->expects($this->exactly(2))->method('create')->willReturn($entity);
+    $entity->expects($this->exactly(2))->method('save');
+
+    $count = $this->createRedirect()->createMultiple([
+      ['source' => 'new-one', 'target' => '/target-one'],
+      ['source' => 'existing', 'target' => '/target-existing'],
+      ['source' => '/new-two', 'target' => '/target-two', 'status_code' => 302],
+    ]);
+
+    $this->assertSame(2, $count);
+  }
+
+  /**
    * Tests status code parsing for valid values.
    *
    * @dataProvider dataProviderParseStatusCode

@@ -309,7 +309,7 @@ function parse_method_docblock(string $docblock): ?array {
       continue;
     }
 
-    // Stop collecting description at @param or other tags.
+    // Skip tag lines so a tag is never taken as the description.
     if (str_starts_with(trim($line), '@')) {
       continue;
     }
