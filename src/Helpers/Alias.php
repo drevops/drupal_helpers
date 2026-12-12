@@ -6,6 +6,7 @@ namespace Drupal\drupal_helpers\Helpers;
 
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\drupal_helpers\Traits\CsvTrait;
 use Drupal\path_alias\PathAliasInterface;
 
 /**
@@ -14,6 +15,8 @@ use Drupal\path_alias\PathAliasInterface;
  * Manages core 'path_alias' entities; no contrib module is required.
  */
 class Alias extends HelperBase {
+
+  use CsvTrait;
 
   /**
    * Create a URL alias.
@@ -324,32 +327,15 @@ class Alias extends HelperBase {
     $rows = [];
 
     if (!isset($this->sandbox['items'])) {
-      if (!is_readable($file_path)) {
-        throw new \RuntimeException(sprintf('Cannot read CSV file: %s', $file_path));
-      }
-
-      $handle = fopen($file_path, 'r');
-
-      if ($handle === FALSE) {
-        throw new \RuntimeException(sprintf('Cannot open CSV file: %s', $file_path));
-      }
-
-      while (($row = fgetcsv($handle, escape: '\\')) !== FALSE) {
-        $has_value = (bool) array_filter($row, static fn($value): bool => trim((string) $value) !== '');
-        if (!$has_value) {
-          continue;
-        }
-
-        $langcode = isset($row[2]) ? trim($row[2]) : '';
+      foreach ($this->readCsvRows($file_path) as $columns) {
+        $langcode = isset($columns[2]) ? trim($columns[2]) : '';
 
         $rows[] = [
-          'path' => $row[0],
-          'alias' => $row[1] ?? '',
+          'path' => $columns[0] ?? '',
+          'alias' => $columns[1] ?? '',
           'langcode' => $langcode !== '' ? $langcode : NULL,
         ];
       }
-
-      fclose($handle);
     }
 
     // The per-row create() already reports each alias, so the batch itself

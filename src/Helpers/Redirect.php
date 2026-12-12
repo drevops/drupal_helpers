@@ -7,6 +7,8 @@ namespace Drupal\drupal_helpers\Helpers;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\drupal_helpers\Traits\CsvTrait;
+use Drupal\drupal_helpers\Traits\PathUriTrait;
 
 /**
  * Redirect helpers for deploy hooks.
@@ -14,6 +16,9 @@ use Drupal\drupal_helpers\Report\Reporter;
  * Requires the 'redirect' contrib module.
  */
 class Redirect extends HelperBase {
+
+  use CsvTrait;
+  use PathUriTrait;
 
   /**
    * Statuses listed, in order, in the CSV run summary.
@@ -374,27 +379,9 @@ class Redirect extends HelperBase {
    *   If the file cannot be read or opened.
    */
   protected function parseRows(string $file_path): array {
-    if (!is_readable($file_path)) {
-      throw new \RuntimeException(sprintf('Cannot read CSV file: %s', $file_path));
-    }
-
-    $handle = fopen($file_path, 'r');
-
-    if ($handle === FALSE) {
-      throw new \RuntimeException(sprintf('Cannot open CSV file: %s', $file_path));
-    }
-
     $rows = [];
-    $line = 0;
 
-    while (($columns = fgetcsv($handle, escape: '\\')) !== FALSE) {
-      $line++;
-
-      $has_value = (bool) array_filter($columns, static fn($value): bool => trim((string) $value) !== '');
-      if (!$has_value) {
-        continue;
-      }
-
+    foreach ($this->readCsvRows($file_path) as $line => $columns) {
       $rows[] = [
         'line' => $line,
         'source' => $columns[0] ?? '',
@@ -403,8 +390,6 @@ class Redirect extends HelperBase {
         'language' => $columns[3] ?? '',
       ];
     }
-
-    fclose($handle);
 
     return $rows;
   }
@@ -689,51 +674,6 @@ class Redirect extends HelperBase {
     $first = $values[0] ?? [];
 
     return is_array($first) ? (string) ($first[$property] ?? '') : '';
-  }
-
-  /**
-   * Convert a stored redirect URI back to an importable path.
-   *
-   * The inverse of pathToUri(): strips the 'internal:' scheme so internal
-   * targets round-trip, while external, entity and route URIs pass through.
-   *
-   * @param string $uri
-   *   The stored redirect URI.
-   *
-   * @return string
-   *   The importable path.
-   */
-  protected function uriToPath(string $uri): string {
-    if (str_starts_with($uri, 'internal:')) {
-      return substr($uri, strlen('internal:'));
-    }
-
-    return $uri;
-  }
-
-  /**
-   * Convert a path to a URI.
-   *
-   * @param string $path
-   *   Path string.
-   *
-   * @return string
-   *   URI string.
-   */
-  protected function pathToUri(string $path): string {
-    if (str_starts_with($path, 'internal:') || str_starts_with($path, 'entity:') || str_starts_with($path, 'route:')) {
-      return $path;
-    }
-
-    if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
-      return $path;
-    }
-
-    if (!str_starts_with($path, '/')) {
-      $path = '/' . $path;
-    }
-
-    return 'internal:' . $path;
   }
 
   /**

@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\drupal_helpers\Unit;
+
+use Drupal\drupal_helpers\Traits\CsvTrait;
+use org\bovigo\vfs\vfsStream;
+use org\bovigo\vfs\vfsStreamDirectory;
+use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for CsvTrait.
+ */
+#[CoversTrait(CsvTrait::class)]
+class CsvTraitTest extends TestCase {
+
+  /**
+   * The test helper instance using CsvTrait.
+   */
+  protected CsvTraitTestHelper $helper;
+
+  /**
+   * The virtual file system root.
+   */
+  protected vfsStreamDirectory $root;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+
+    $this->helper = new CsvTraitTestHelper();
+    $this->root = vfsStream::setup('csv');
+  }
+
+  /**
+   * Tests reading CSV records.
+   *
+   * @dataProvider dataProviderReadCsvRows
+   */
+  #[DataProvider('dataProviderReadCsvRows')]
+  public function testReadCsvRows(string $content, array $expected): void {
+    $file = vfsStream::newFile('data.csv')->withContent($content)->at($this->root);
+
+    $this->assertSame($expected, $this->helper->doReadCsvRows($file->url()));
+  }
+
+  /**
+   * Data provider for testReadCsvRows().
+   */
+  public static function dataProviderReadCsvRows(): array {
+    return [
+      'empty file' => ['', []],
+      'single record' => ["a,b,c\n", [1 => ['a', 'b', 'c']]],
+      'no trailing newline' => ['a,b', [1 => ['a', 'b']]],
+      'single column' => ["a\n", [1 => ['a']]],
+      'uneven columns' => ["a\nb,c,d\n", [1 => ['a'], 2 => ['b', 'c', 'd']]],
+      'values are not trimmed' => [" a , b \n", [1 => [' a ', ' b ']]],
+      'blank line is skipped but counted' => ["a,b\n\nc,d\n", [1 => ['a', 'b'], 3 => ['c', 'd']]],
+      'empty columns are skipped but counted' => ["a,b\n,,\nc,d\n", [1 => ['a', 'b'], 3 => ['c', 'd']]],
+      'whitespace-only record is skipped' => ["a\n  ,\t\nb\n", [1 => ['a'], 3 => ['b']]],
+      'leading empty column is kept' => [",b\n", [1 => ['', 'b']]],
+      'quoted comma' => ["\"a,b\",c\n", [1 => ['a,b', 'c']]],
+      'escaped quote' => ["\"say \"\"hi\"\"\",x\n", [1 => ['say "hi"', 'x']]],
+      'backslash escape' => ["\"a\\\"b\",c\n", [1 => ['a\\"b', 'c']]],
+      'multi-line field counts as 1 record' => ["\"a\nb\",c\nd\n", [1 => ["a\nb", 'c'], 2 => ['d']]],
+      'windows line endings' => ["a,b\r\nc,d\r\n", [1 => ['a', 'b'], 2 => ['c', 'd']]],
+      'only blank records' => ["\n,\n \n", []],
+    ];
+  }
+
+  /**
+   * Tests that a missing file throws an exception.
+   */
+  public function testReadCsvRowsMissingFile(): void {
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot read CSV file: vfs://csv/missing.csv');
+
+    $this->helper->doReadCsvRows(vfsStream::url('csv/missing.csv'));
+  }
+
+  /**
+   * Tests that an unreadable file throws an exception.
+   */
+  public function testReadCsvRowsUnreadableFile(): void {
+    $file = vfsStream::newFile('locked.csv', 0000)->withContent("a,b\n")->at($this->root);
+
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot read CSV file: vfs://csv/locked.csv');
+
+    $this->helper->doReadCsvRows($file->url());
+  }
+
+}
+
+/**
+ * Concrete class exposing CsvTrait methods for testing.
+ */
+class CsvTraitTestHelper {
+
+  use CsvTrait;
+
+  /**
+   * Exposes readCsvRows() for testing.
+   *
+   * @param string $file_path
+   *   Path to the CSV file.
+   *
+   * @return array<int, array<int, string|null>>
+   *   Column values of each non-blank record, keyed by record number.
+   */
+  public function doReadCsvRows(string $file_path): array {
+    return $this->readCsvRows($file_path);
+  }
+
+}
