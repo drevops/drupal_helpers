@@ -136,6 +136,24 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that creating multiple redirects does not count skipped sources.
+   */
+  public function testCreateMultipleSkipsExisting(): void {
+    $this->redirectHelper->create('page-two', '/target-two');
+
+    $count = $this->redirectHelper->createMultiple([
+      ['source' => 'page-one', 'target' => '/target-one'],
+      ['source' => 'page-two', 'target' => '/target-two'],
+      ['source' => 'page-three', 'target' => '/target-three'],
+    ]);
+
+    $this->assertEquals(2, $count);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
+    $this->assertCount(3, $storage->loadMultiple());
+  }
+
+  /**
    * Tests deleting redirects by source path.
    */
   public function testDeleteBySource(): void {
