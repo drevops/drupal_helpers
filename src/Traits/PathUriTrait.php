@@ -40,9 +40,9 @@ trait PathUriTrait {
   /**
    * Convert a link field URI back to a path string.
    *
-   * Inverse of pathToUri(): 'internal:/about' becomes '/about' and
-   * 'route:<front>' becomes '<front>'. External, 'entity:', 'base:' and other
-   * 'route:' URIs are returned unchanged.
+   * Inverse of pathToUri(): 'internal:/about' becomes '/about', and
+   * 'route:<front>' and 'route:<nolink>' lose their scheme. External,
+   * 'entity:', 'base:' and other 'route:' URIs are returned unchanged.
    *
    * @param string $uri
    *   A URI like 'internal:/about', 'route:<front>' or 'https://example.com'.
@@ -55,7 +55,7 @@ trait PathUriTrait {
       return substr($uri, strlen('internal:'));
     }
 
-    if (str_starts_with($uri, 'route:<') && str_ends_with($uri, '>')) {
+    if ($uri === 'route:<front>' || $uri === 'route:<nolink>') {
       return substr($uri, strlen('route:'));
     }
 
