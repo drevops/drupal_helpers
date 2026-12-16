@@ -4,13 +4,13 @@ Follow this page to release a new version of Drupal Helpers. It's for maintainer
 
 ## How a release works
 
-A release starts from a version tag that a maintainer pushes from the default branch. 3 workflows take part:
+A release starts from a version tag that a maintainer pushes from the default branch. These workflows take part:
 
 | Workflow | File | Runs on | Does |
 |---|---|---|---|
 | `Draft release notes` | `draft-release-notes.yml` | Every push to a branch in its `push` filter, which must include the default branch | Keeps a draft release with notes for the merged pull requests |
 | `Test` | `test.yml` | The pushed tag | Lints and tests the tagged commit |
-| `Deploy` | `deploy.yml` | `Test` passing on the tag | Checks that the tag is a version on the default branch, then pushes the tag to the `DEPLOY_REMOTE` repository, such as Drupal.org |
+| `Deploy` | `deploy.yml` | `Test` passing on the tag | Waits for a reviewer of the `release` environment to approve it, and reads the deploy secrets from that environment. Then checks that the tag is a version on the default branch and pushes the tag to the `DEPLOY_REMOTE` repository, such as Drupal.org |
 
 A version tag is 3 numbers with an optional suffix, such as `1.2.3` or `1.2.3-rc.1`, with no `v`. A release attaches no files. With immutable releases on, a published release and its tag can't change, so a fix ships as a new version.
 
@@ -31,26 +31,32 @@ Make sure you have the following:
    git push origin 1.2.3
    ```
 
-2. On the **Actions** tab, confirm that the `Test` and `Deploy` runs for the tag pass. The `Deploy to Remote` step shows "Tag pushed to" after the tag reaches the destination.
-3. On the **Releases** page, click **Edit** on the draft release. Select the tag you pushed, set the title to the version and edit the notes. For a tag with a suffix, select **Set as a pre-release**.
-4. Click **Publish release**.
-5. On Drupal.org, open the project's page and add a release for the tag.
+2. On the **Actions** tab, confirm that the `Test` run for the tag passes. When its `Deploy` run shows **Waiting**, open it, click **Review deployments**, select `release` and click **Approve and deploy**. The run waits only when the `release` environment has required reviewers, which a private repository gets only on a GitHub plan that offers them.
+3. Confirm that the `Deploy` run passes. The `Deploy to Remote` step shows "Tag pushed to" after the tag reaches the destination.
+4. On the **Releases** page, click **Edit** on the draft release. Select the tag you pushed, set the title to the version and edit the notes. For a tag with a suffix, select **Set as a pre-release**.
+5. Click **Publish release**.
+6. On Drupal.org, open the project's page and add a release for the tag.
+7. If `README.md` changed since the last release, ask Claude Code to "update the Drupal.org project page". Then replace the description of the project page with the content of `.logs/project-page.html`, as [Update the Drupal.org project page](https://eddy.drevops.com/deployment#update-the-drupalorg-project-page) shows.
 
-Push 1 version tag at a time, and push the tag before you publish the draft. Publishing a draft whose tag doesn't exist yet creates the tag from the default branch's tip, which `Test` never ran on.
+Push 1 version tag at a time, and push the tag before you publish the release. Publishing a release whose tag doesn't exist yet creates the tag from the default branch's tip, which `Test` never ran on.
 
 ## Deployment secrets and variables
 
-`deploy.yml` reads these secrets and variables from **Settings > Secrets and variables > Actions**:
+A version tag deploys through the `release` environment, and the default branch and the `.x` branches deploy through `canary`. Keep the 4 secrets in both environments, under **Settings > Environments**. Both environments allow only the default branch, so a pull request job can't read the secrets in them.
+
+`deploy.yml` reads these secrets and variables:
 
 | Name | Kind | Required | Value |
 |---|---|---|---|
-| `DEPLOY_SSH_KEY` | Secret | Yes | The private SSH key that can push to the destination repository |
-| `DEPLOY_REMOTE` | Secret | Yes | The destination repository, such as `git@git.drupal.org:project/drupal_helpers.git` |
-| `DEPLOY_USER_NAME` | Secret | Yes | The git user name on the CI runner |
-| `DEPLOY_USER_EMAIL` | Secret | Yes | The git email address on the CI runner |
-| `DEPLOY_PROCEED` | Variable | Yes | `1` turns the push on. Any other value stops the run before the push |
-| `DEPLOY_BRANCH` | Variable | No | The destination branch that every deployed branch pushes to. Tags deploy as tags |
-| `DEPLOY_SSH_KNOWN_HOSTS` | Variable | No | The SSH host keys of a destination other than `git.drupal.org` and `github.com` |
+| `DEPLOY_SSH_KEY` | Secret of `release` and `canary` | Yes | The private SSH key that can push to the destination repository |
+| `DEPLOY_REMOTE` | Secret of `release` and `canary` | Yes | The destination repository, such as `git@git.drupal.org:project/drupal_helpers.git` |
+| `DEPLOY_USER_NAME` | Secret of `release` and `canary` | Yes | The git user name on the CI runner |
+| `DEPLOY_USER_EMAIL` | Secret of `release` and `canary` | Yes | The git email address on the CI runner |
+| `DEPLOY_PROCEED` | Repository variable | Yes | `1` turns the push on. Any other value stops the run before the push |
+| `DEPLOY_BRANCH` | Repository variable | No | The destination branch that every deployed branch pushes to. Tags deploy as tags |
+| `DEPLOY_SSH_KNOWN_HOSTS` | Repository variable | No | The SSH host keys of a destination other than `git.drupal.org` and `github.com` |
+
+To move the secrets from the repository into both environments, follow [Move the deploy secrets into environments](https://eddy.drevops.com/deployment#move-the-deploy-secrets-into-environments). It checks `deploy.yml` and the branch policy of both environments before the repository copies go. A job reads the repository secret when its environment has none. So a project that keeps the secrets in the repository still deploys, but every pull request job can read them. A private repository without a GitHub plan that offers environments keeps them in the repository.
 
 When the `DEPLOY_PROCEED` variable isn't set, `deploy.yml` reads a `DEPLOY_PROCEED` secret and the `Deploy` run shows a warning. Eddy 5.7.0 stops reading the secret. Create the variable with the secret's value, then delete the secret, as [Move `DEPLOY_PROCEED` to a variable](https://eddy.drevops.com/deployment#move-deploy_proceed-to-a-variable) shows. GitHub masks a secret's value in the log of every job that reads it, so a secret of `1` turns every `1` in the `Deploy` log into `***`.
 

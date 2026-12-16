@@ -24,10 +24,6 @@ jobs:
 
       matrix:
         include:
-          - name: lint-d10
-            drupal-version: 10
-            php-version: 8.4
-
           - name: lint-d11
             drupal-version: 11
             php-version: 8.5
@@ -67,7 +63,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ matrix.name }}-${{ steps.composer-cache.outputs.month }}-${{ hashFiles('composer.json', 'composer.dev.json') }}
+          key: ${{ runner.os }}-composer-${{ matrix.name }}-${{ steps.composer-cache.outputs.month }}-${{ hashFiles('composer.json', 'scripts/eddy-tooling') }}
           restore-keys: ${{ runner.os }}-composer-${{ matrix.name }}-
 
       - name: Install the tooling
@@ -111,18 +107,6 @@ jobs:
 
       matrix:
         include:
-          - name: test-php-min-d10-stable
-            drupal-major: 10
-            drupal-version: 10
-            php-version: 8.3
-            php-bound: min
-
-          - name: test-php-max-d10-stable
-            drupal-major: 10
-            drupal-version: 10
-            php-version: 8.4
-            php-bound: max
-
           - name: test-php-min-d11-stable
             drupal-major: 11
             drupal-version: 11
@@ -137,7 +121,7 @@ jobs:
 
           - name: test-php-min-d11-legacy
             drupal-major: 11
-            drupal-version: 11.1.0
+            drupal-version: 11.4.0
             php-version: 8.3
             php-bound: min
             stability: legacy
@@ -154,12 +138,6 @@ jobs:
             drupal-version: 12
             php-version: 8.5
             php-bound: min
-
-          - name: test-php-max-d12-stable
-            drupal-major: 12
-            drupal-version: 12
-            php-version: 8.5
-            php-bound: max
 
           - name: test-php-min-d12-legacy
             drupal-major: 12
@@ -199,10 +177,15 @@ jobs:
           persist-credentials: false
 
       - name: Upgrade sqlite3
+        env:
+          SQLITE_RELEASE_YEAR: 2024
+          SQLITE_VERSION: 3450300
+          SQLITE_SHA256: b2809ca53124c19c60f42bf627736eae011afdcc205bb48270a5ee9a38191531
         run: |
-          wget https://www.sqlite.org/2024/sqlite-autoconf-3450300.tar.gz -O /tmp/sqlite.tar.gz
+          wget "https://www.sqlite.org/${SQLITE_RELEASE_YEAR}/sqlite-autoconf-${SQLITE_VERSION}.tar.gz" -O /tmp/sqlite.tar.gz
+          echo "${SQLITE_SHA256}  /tmp/sqlite.tar.gz" | sha256sum -c -
           tar -xzf /tmp/sqlite.tar.gz -C /tmp
-          cd /tmp/sqlite-autoconf-3450300
+          cd "/tmp/sqlite-autoconf-${SQLITE_VERSION}"
           ./configure CFLAGS="-DSQLITE_ENABLE_COLUMN_METADATA=1" --prefix=/usr/local
           make && sudo make install
           sudo ldconfig
@@ -237,7 +220,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ matrix.name }}-${{ steps.composer-cache.outputs.month }}-${{ hashFiles('composer.json', 'composer.dev.json') }}
+          key: ${{ runner.os }}-composer-${{ matrix.name }}-${{ steps.composer-cache.outputs.month }}-${{ hashFiles('composer.json', 'scripts/eddy-tooling') }}
           restore-keys: ${{ runner.os }}-composer-${{ matrix.name }}-
 
       - name: Install the tooling
@@ -285,12 +268,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      # Drupal 10 jobs (PHPUnit 9) record no coverage from kernel tests, so
-      # uploading their partial report would make Codecov undercount patch
-      # coverage. Upload from Drupal 11 only.
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: ${{ env.CI_IS_PHPUNIT_RUNNER == 'true' && env.CODECOV_TOKEN != '' && startsWith(matrix.drupal-version, '11') }}
+        if: ${{ env.CI_IS_PHPUNIT_RUNNER == 'true' && env.CODECOV_TOKEN != '' }}
         with:
           directory: ./.logs/coverage
           fail_ci_if_error: true

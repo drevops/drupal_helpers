@@ -18,7 +18,6 @@
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
 ![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777BB4.svg)
-![Drupal 10](https://img.shields.io/badge/Drupal-10-009CDE.svg)
 ![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
 
@@ -78,8 +77,8 @@ function my_module_deploy_003(array &$sandbox): ?string {
   <summary>📊 <strong>Operation logging and result reporting</strong></summary>
 
 Every helper feeds a shared reporter that tallies what a run created, updated,
-skipped, deleted, or failed, logs each operation to a dedicated `drupal_helpers`
-logger channel, and surfaces it through the messenger. Return the tally from a
+skipped, deleted or failed. The reporter logs each operation to a dedicated
+`drupal_helpers` logger channel and shows it through the messenger. Return the tally from a
 deploy hook with `Helper::report()` - it renders as a single line for both drush
 and `update.php`, then resets so the next hook starts clean.
 
@@ -98,10 +97,10 @@ Pass `continue_on_error: TRUE` to a batch helper, such as `batchQuery()`, to kee
 </details>
 
 <details>
-  <summary>🧰 <strong>Taxonomy, menu, block, display, field, entity, config, module, user, role, redirect, URL alias, and translation helpers</strong></summary>
+  <summary>🧰 <strong>Taxonomy, menu, block, display, field, entity, config, module, user, role, redirect, URL alias and translation helpers</strong></summary>
 
 Common deploy hook operations covered out of the box:
-- Create taxonomy term trees (flat or nested) with safe, update, and sync reconciliation modes, plus export back to PHP or YAML.
+- Create taxonomy term trees (flat or nested) with safe, update and sync reconciliation modes, plus export back to PHP or YAML.
 - Build menu link hierarchies from arrays with the same reconciliation modes and export.
 - Place theme blocks and create or delete block content.
 - Set or hide components on entity form and view displays.
@@ -110,17 +109,17 @@ Common deploy hook operations covered out of the box:
 - Install and uninstall modules, including force-removal of orphaned modules whose code is gone.
 - Create users with roles and auto-generated passwords.
 - Create and delete roles and grant or revoke permissions (unknown permissions rejected).
-- Create, export, import (CSV round trip), delete, and clean up redirects.
-- Create, find, update, import (CSV), and clean up URL aliases (core, no contrib).
+- Create, export, import (CSV round trip), delete and clean up redirects.
+- Create, find, update, import (CSV) and clean up URL aliases (core, no contrib).
 - Add or update interface translations, with context support.
 
 </details>
 
 <details>
-  <summary>🔌 <strong>Extendable via Drupal services</strong></summary>
+  <summary>🔌 <strong>Extendable through Drupal services</strong></summary>
 
 Every helper is a standard Drupal service registered in
-`drupal_helpers.services.yml`. You can override, decorate, or inject them
+`drupal_helpers.services.yml`. You can override, decorate or inject them
 into your own services using Drupal's dependency injection container.
 
 ```yaml
@@ -147,9 +146,13 @@ When you access 1 of these helpers through the facade, the facade throws a `Runt
 
 </details>
 
-## Installation
+## Requirements
 
-Drupal Helpers runs on Drupal 10.3 or later, up to Drupal 12. It needs PHP 8.3 or later, and each Drupal version also sets its own PHP minimum. The Redirect helper also needs the [Redirect](https://www.drupal.org/project/redirect) module.
+- Drupal 11.4 or later, or Drupal 12.
+- PHP 8.3 or later. Each Drupal version also sets its own PHP minimum.
+- The [Redirect](https://www.drupal.org/project/redirect) module, for the Redirect helper only.
+
+## Installation
 
 Install the module with Composer and enable it with Drush:
 
@@ -160,7 +163,7 @@ drush pm:install drupal_helpers
 
 ## Usage
 
-All helpers are accessed via the `Helper` facade:
+Access every helper through the `Helper` facade:
 
 ```php
 use Drupal\drupal_helpers\Helper;

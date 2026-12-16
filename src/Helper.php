@@ -211,9 +211,7 @@ class Helper {
       return $instance;
     }
 
-    if (!isset($sandbox['_dh_id'])) {
-      $sandbox['_dh_id'] = ++static::$instanceId;
-    }
+    $sandbox['_dh_id'] ??= ++static::$instanceId;
 
     $key = $sandbox['_dh_id'] . ':' . $name;
 
