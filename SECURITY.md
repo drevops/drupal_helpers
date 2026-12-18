@@ -10,7 +10,7 @@ Report a suspected vulnerability privately. Keep it out of public issues, pull r
 
 Pick the channel that matches the project:
 
-- If the project page on Drupal.org shows security advisory coverage, report it to the Drupal Security Team. Follow [How to report a security issue](https://www.drupal.org/drupal-security-team/how-to-report-a-security-issue).
+- If the project page on Drupal.org shows security advisory coverage, report it to the Drupal Security Team. Follow [Reporting a security issue](https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/reporting-a-security-issue).
 - Otherwise, use GitHub's [private vulnerability reporting](https://github.com/drevops/drupal_helpers/security/advisories/new) for this repository.
 
 Include the affected file or feature, the steps to reproduce and the impact. You get a first response within 14 days. After the maintainers confirm the issue, the fix ships in a new release, and a security advisory describes the vulnerability.
