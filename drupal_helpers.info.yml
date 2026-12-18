@@ -1,5 +1,5 @@
 name: Drupal Helpers
 type: module
 description: 'Helper utilities for Drupal.'
-core_version_requirement: ^10.3 || ^11 || ^12
+core_version_requirement: ^11.4 || ^12
 package: Development

@@ -22,6 +22,19 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-26.04
 
+    # A version tag deploys through the 'release' environment, so it waits for
+    # its required reviewers. The default branch and the '.x' branches deploy
+    # through 'canary', which has none. Both environments hold the deploy
+    # secrets and allow only the default branch, so a pull request job can't
+    # read them. A 'workflow_run' job always has the default branch as its
+    # ref, so the expression picks the environment from the tested ref. A
+    # version tag with a suffix holds a '-', so a tag such as '1.2.3-rc.x'
+    # still takes 'release'.
+    environment: >-
+      ${{ github.event.workflow_run.head_branch != github.event.repository.default_branch
+      && !(endsWith(github.event.workflow_run.head_branch, '.x') && !contains(github.event.workflow_run.head_branch, '-'))
+      && 'release' || 'canary' }}
+
     # Runs of a branch deploy 1 at a time, so no other run can push between
     # the tip check of a run and its push.
     concurrency:
@@ -83,8 +96,8 @@ jobs:
       - name: Deploy to Remote
         if: ${{ env.DEPLOY_REMOTE != '' }}
         env:
-          # Optional repository variable for branch pushes. Falls back to the
-          # branch that triggered the build.
+          # Optional repository variable that renames the destination branch of
+          # the default branch. Every other branch deploys to its own name.
           DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH }}
           # Optional repository variable with the host keys of a remote other
           # than Drupal.org and GitHub.
@@ -107,13 +120,23 @@ jobs:
           # commit that triggered the run rather than the name alone.
           if git tag --points-at "${HEAD_SHA}" | grep -Fxq "${HEAD_BRANCH}"; then
             # A tag can point at any commit, so only a version tag on the
-            # default branch is deployed.
+            # default branch or a major branch, such as '2.x', is deployed.
             if [[ ! "${HEAD_BRANCH}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               echo "::error::Tag '${HEAD_BRANCH}' is not a version, such as 1.2.3 or 1.2.3-rc.1, so it is not deployed."
               exit 1
             fi
-            if ! git merge-base --is-ancestor "${HEAD_SHA}" "refs/remotes/origin/${DEFAULT_BRANCH}" 2>/dev/null; then
-              echo "::error::Tag '${HEAD_BRANCH}' is not on the default branch '${DEFAULT_BRANCH}', so it is not deployed."
+            TAG_BRANCH=''
+            while IFS= read -r BRANCH; do
+              if [ "${BRANCH}" != "${DEFAULT_BRANCH}" ] && [[ ! "${BRANCH}" =~ ^[0-9]+\.x$ ]]; then
+                continue
+              fi
+              if git merge-base --is-ancestor "${HEAD_SHA}" "refs/remotes/origin/${BRANCH}" 2>/dev/null; then
+                TAG_BRANCH="${BRANCH}"
+                break
+              fi
+            done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/)
+            if [ -z "${TAG_BRANCH}" ]; then
+              echo "::error::Tag '${HEAD_BRANCH}' is not on the default branch '${DEFAULT_BRANCH}' or a major branch, such as 1.x, so it is not deployed."
               exit 1
             fi
 
@@ -129,6 +152,12 @@ jobs:
           if [ "${HEAD_BRANCH_TIP}" != "${HEAD_SHA}" ]; then
             echo "::notice::Skip deployment because ${HEAD_SHA} is no longer the tip of ${HEAD_BRANCH}."
             exit 0
+          fi
+
+          # Several branches deploy, so a shared destination branch would let
+          # each one replace the others' code.
+          if [ "${HEAD_BRANCH}" != "${DEFAULT_BRANCH}" ]; then
+            DEPLOY_BRANCH=''
           fi
 
           DEPLOY_BRANCH="${DEPLOY_BRANCH:-${HEAD_BRANCH}}" vendor/bin/eddy-deploy
