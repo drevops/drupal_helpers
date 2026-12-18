@@ -10,6 +10,7 @@ use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\DeletedFieldsRepositoryInterface;
+use Drupal\Core\Field\FieldPurger;
 use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\StringTranslation\TranslationInterface;
@@ -227,6 +228,7 @@ class FieldHelperTest extends TestCase {
       $this->reporter,
       $this->createMock(DeletedFieldsRepositoryInterface::class),
       $this->entityDisplayRepository,
+      $this->createMock(FieldPurger::class),
     );
 
     $translation = $this->createMock(TranslationInterface::class);

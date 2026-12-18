@@ -13,7 +13,7 @@ services:
     arguments: ['@entity_type.manager', '@drupal_helpers.reporter']
   drupal_helpers.field:
     class: Drupal\drupal_helpers\Helpers\Field
-    arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@entity_field.deleted_fields_repository', '@entity_display.repository', '@?Drupal\Core\Field\FieldPurger']
+    arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@entity_field.deleted_fields_repository', '@entity_display.repository', '@Drupal\Core\Field\FieldPurger']
   drupal_helpers.entity:
     class: Drupal\drupal_helpers\Helpers\Entity
     arguments: ['@entity_type.manager', '@drupal_helpers.reporter']

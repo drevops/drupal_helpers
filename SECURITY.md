@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes ship in a new release of the latest major version only.
+Security fixes ship in a new release of the latest version on the default branch.
 
 ## Report a vulnerability
 

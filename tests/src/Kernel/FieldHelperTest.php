@@ -52,22 +52,11 @@ class FieldHelperTest extends KernelTestBase {
   /**
    * Registers a new bundle for the entity_test entity type.
    *
-   * Compatible with both Drupal 10 and Drupal 11.2+.
-   *
    * @param string $bundle
    *   The bundle machine name.
    */
   protected function createBundle(string $bundle): void {
-    if (class_exists(EntityTestHelper::class)) {
-      EntityTestHelper::createBundle($bundle);
-
-      return;
-    }
-
-    $bundles = \Drupal::state()->get('entity_test.bundles', ['entity_test' => ['label' => 'Entity Test Bundle']]);
-    $bundles += [$bundle => ['label' => $bundle]];
-    \Drupal::state()->set('entity_test.bundles', $bundles);
-    \Drupal::service('entity_bundle.listener')->onBundleCreate($bundle, 'entity_test');
+    EntityTestHelper::createBundle($bundle);
   }
 
   /**

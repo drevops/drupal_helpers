@@ -3,7 +3,7 @@
   <img width=200px height=200px src="logo.png" alt="Drupal Helpers logo"></a>
 </div>
 
-<h1 align="center">Helper utilities for Drupal</h1>
+<h1 align="center">Drupal Helpers</h1>
 
 <div align="center">
 
@@ -18,36 +18,61 @@
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
 ![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777BB4.svg)
-![Drupal 10](https://img.shields.io/badge/Drupal-10-009CDE.svg)
 ![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
+
+[![Vortex Ecosystem](https://img.shields.io/badge/%F0%9F%8C%80-Vortex%20Ecosystem-2C5A68?style=for-the-badge&labelColor=65ACBC)](https://github.com/drevops/vortex)
 
 </div>
 
 ---
 
+**Drupal Helpers** gives Drupal developers 1-line helpers for deploy and update hooks. Create taxonomy trees, fields, menus, redirects, users and config during a deployment, without writing the entity API code by hand.
+
 ## Features
 
-<details>
-  <summary>🎯 <strong>Static facade for clean deploy hooks</strong></summary>
+- **Static facade** - Call every helper from a deploy hook through the `Helper` class, with 1 `use` statement.
+- **Batch processing** - Pass the hook's `$sandbox` array, and the helper splits a large job across requests.
+- **Operation reporting** - Return a 1-line tally of what a run created, updated, skipped, deleted or failed.
+- **13 content and config helpers** - Manage taxonomy, menus, blocks, displays, fields, entities, config, modules, users, roles, redirects, URL aliases and translations.
+- **Drupal services** - Inject, override or decorate any helper through Drupal's service container.
+- **Module requirement checks** - Get an exception that names each module a helper needs and the site lacks.
 
-Access every helper through a static method on `Helper`, such as `Helper::term()` or `Helper::config()`. The facade resolves each service by its container name, so a deploy hook needs only 1 `use` statement.
+## Installation
+
+```bash
+composer require drupal/drupal_helpers
+drush pm:install drupal_helpers
+```
+
+## Post-installation
+
+1. Add a deploy hook, such as `my_module_deploy_001()`, to the `my_module.deploy.php` file of your module.
+2. Call the helpers from the hook through the `Helper` facade, as the following sections show.
+3. Run `drush deploy`, which runs the hook.
+
+Drupal Helpers has no settings page and no permissions.
+
+### Call a helper
+
+Access every helper through a static method on `Helper`, such as `Helper::term()` or `Helper::config()`. The facade resolves each service by its container name, so a deploy hook needs only 1 `use` statement:
 
 ```php
 use Drupal\drupal_helpers\Helper;
 
-Helper::term()->createTree('tags', ['News', 'Events', 'Blog']);
-Helper::config()->set('system.site', 'name', 'My Site');
+// Simple - no sandbox:
+Helper::term()->createTree('topics', $tree);
+Helper::field()->delete('field_old');
+
+// Batched - with sandbox:
+function my_module_deploy_001(array &$sandbox): ?string {
+  return Helper::entity($sandbox)->deleteAll('node', 'article');
+}
 ```
 
-</details>
+### Batch a large job
 
-<details>
-  <summary>⚡ <strong>Batch processing for large datasets</strong></summary>
-
-Pass the `$sandbox` array from your deploy hook and the helper automatically
-batches operations across multiple requests - no manual tracking of
-`$sandbox['#finished']`.
+Pass the `$sandbox` array from your deploy hook, and the helper batches the operations across requests. It tracks `$sandbox['#finished']` for you:
 
 ```php
 // Batch-update every article node:
@@ -72,16 +97,9 @@ function my_module_deploy_003(array &$sandbox): ?string {
 }
 ```
 
-</details>
+### Report what a run changed
 
-<details>
-  <summary>📊 <strong>Operation logging and result reporting</strong></summary>
-
-Every helper feeds a shared reporter that tallies what a run created, updated,
-skipped, deleted, or failed, logs each operation to a dedicated `drupal_helpers`
-logger channel, and surfaces it through the messenger. Return the tally from a
-deploy hook with `Helper::report()` - it renders as a single line for both drush
-and `update.php`, then resets so the next hook starts clean.
+Every helper feeds a shared reporter. It tallies what a run created, updated, skipped, deleted or failed. It also logs each operation to the `drupal_helpers` logger channel and the messenger. Return the tally from a deploy hook with `Helper::report()`. It renders as 1 line in Drush and `update.php`, then resets for the next hook:
 
 ```php
 use Drupal\drupal_helpers\Helper;
@@ -93,35 +111,28 @@ function my_module_deploy_001(array &$sandbox): ?string {
 }
 ```
 
-Pass `continue_on_error: TRUE` to a batch helper, such as `batchQuery()`, to keep the run going past per-item failures. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
+To keep a batch helper such as `batchQuery()` going past failed items, pass `continue_on_error: TRUE`. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
 
-</details>
+### What the helpers cover
 
-<details>
-  <summary>🧰 <strong>Taxonomy, menu, block, display, field, entity, config, module, user, role, redirect, URL alias, and translation helpers</strong></summary>
+The helpers cover these deploy hook operations:
 
-Common deploy hook operations covered out of the box:
-- Create taxonomy term trees (flat or nested) with safe, update, and sync reconciliation modes, plus export back to PHP or YAML.
+- Create taxonomy term trees (flat or nested) with safe, update and sync reconciliation modes, plus export back to PHP or YAML.
 - Build menu link hierarchies from arrays with the same reconciliation modes and export.
 - Place theme blocks and create or delete block content.
 - Set or hide components on entity form and view displays.
-- Create fields with sensible display defaults, attach them to more bundles, and delete fields or instances with automatic data purging.
+- Create fields with display defaults, attach them to more bundles and delete fields or instances with automatic data purging.
 - Import config YAML from modules.
 - Install and uninstall modules, including force-removal of orphaned modules whose code is gone.
-- Create users with roles and auto-generated passwords.
-- Create and delete roles and grant or revoke permissions (unknown permissions rejected).
-- Create, export, import (CSV round trip), delete, and clean up redirects.
-- Create, find, update, import (CSV), and clean up URL aliases (core, no contrib).
+- Create users with roles and generated passwords.
+- Create and delete roles, and grant or revoke permissions. Unknown permissions are rejected.
+- Create, export, import (CSV round trip), delete and clean up redirects.
+- Create, find, update, import (CSV) and clean up URL aliases, with core only.
 - Add or update interface translations, with context support.
 
-</details>
+### Use a helper in your own service
 
-<details>
-  <summary>🔌 <strong>Extendable via Drupal services</strong></summary>
-
-Every helper is a standard Drupal service registered in
-`drupal_helpers.services.yml`. You can override, decorate, or inject them
-into your own services using Drupal's dependency injection container.
+Every helper is a Drupal service registered in `drupal_helpers.services.yml`. Inject, override or decorate it through Drupal's dependency injection container:
 
 ```yaml
 # Use a helper as a dependency in your own service:
@@ -131,49 +142,36 @@ services:
     arguments: ['@drupal_helpers.term', '@drupal_helpers.entity']
 ```
 
-</details>
-
-<details>
-  <summary>🛡️ <strong>Module requirement checking</strong></summary>
+### Helpers that need a module
 
 Each helper that depends on a module declares it in `requiredModules()`:
 
 - Block needs `block`.
-- Redirect needs the contrib `redirect` module.
+- Redirect needs the contributed [Redirect](https://www.drupal.org/project/redirect) module.
 - Role needs `user`.
 - Translation needs `locale`.
 
 When you access 1 of these helpers through the facade, the facade throws a `RuntimeException` that names each missing module.
 
-</details>
+## Additional requirements
 
-## Installation
+None.
 
-Drupal Helpers runs on Drupal 10.3 or later, up to Drupal 12. It needs PHP 8.3 or later, and each Drupal version also sets its own PHP minimum. The Redirect helper also needs the [Redirect](https://www.drupal.org/project/redirect) module.
+## Recommended modules
 
-Install the module with Composer and enable it with Drush:
+None.
 
-```bash
-composer require drupal/drupal_helpers
-drush pm:install drupal_helpers
-```
+## Similar projects
 
-## Usage
+None.
 
-All helpers are accessed via the `Helper` facade:
+## Supporting this project
 
-```php
-use Drupal\drupal_helpers\Helper;
+- [GitHub Sponsors](https://github.com/sponsors/drevops) - Sponsor the development of Drupal Helpers.
 
-// Simple - no sandbox:
-Helper::term()->createTree('topics', $tree);
-Helper::field()->delete('field_old');
+## Community documentation
 
-// Batched - with sandbox:
-function my_module_deploy_001(array &$sandbox): ?string {
-  return Helper::entity($sandbox)->deleteAll('node', 'article');
-}
-```
+None.
 
 ## Available methods
 
@@ -1039,6 +1037,8 @@ Helper::user()->removeRoles('admin@example.com', ['administrator']);
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
 
 ## Security
+
+Drupal Helpers adds no routes, forms or permissions, so site visitors can't reach it. It acts on the values your deploy hooks pass in, the CSV files you import and the config YAML files in your modules, and treats them as trusted code. Report messages pass each value through a `t()` placeholder, which escapes it.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

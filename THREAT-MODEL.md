@@ -1,0 +1,77 @@
+# Threat model: Drupal Helpers
+<!-- threat-model-format: 1 -->
+
+## System
+Drupal Helpers is a Drupal module that ships helper services and a static `Helper` facade for deploy and update hooks.
+Site developers call it from their own modules' deploy, post-update and update hooks, run through `drush deploy` or `update.php`.
+It adds no routes, forms, permissions or plugins, so site visitors and editors never reach it directly.
+The GitHub repository mirrors the code to Drupal.org through `.github/workflows/deploy.yml`.
+`tests/`, `docs.php`, `scripts/`, `.github/` and the agent files don't ship: `.gitattributes` export-ignores them.
+
+## Principals
+- P1 Content in the database: term names, menu link titles, aliases and redirects that editors created before a deploy (assumed). Controls: values that helpers read back, such as in tree export and sync. Trusted for: nothing.
+- P2 Site developer: writes the deploy hooks that call the helpers, and supplies the CSV files and config YAML they import. Controls: every argument of the public API. Trusted for: anything a deploy hook can already do.
+- P3 Repository collaborator with write access: pushes branches and opens pull requests on GitHub. Controls: commit content, branch names. Trusted for: changes that pass review on a protected branch.
+- P4 Maintainer (maintain or admin role): creates version tags, approves the `release` environment and manages repository settings. Trusted for: releases.
+
+## Assets
+- A1 Drupal.org deploy SSH key (`DEPLOY_SSH_KEY`): push access to the Drupal.org project repository, so to every site that installs a release.
+- A2 Site integrity during a deploy: helpers create, update and delete config, entities, fields, roles, permissions and modules.
+- A3 Messages and logs that a deploy prints in Drush, `update.php` and the `drupal_helpers` logger channel.
+
+## Wanted
+- W1 A path where a branch, tag or pull request a P3 controls runs code in a job that holds A1, or publishes to Drupal.org without P4. Where: S4. Why: A1 reaches every installing site. (assumed)
+- W2 A value from P1 or a CSV file that reaches a message or log unescaped. Where: S1, S2. Why: `update.php` renders messages in a browser. (assumed)
+- W3 A helper that deletes or overwrites more than its arguments name, such as a sync mode that removes unrelated terms or links. Where: S1. Why: deploys run unattended on production. (assumed)
+- W4 A permission or role helper that grants something its caller didn't name. Where: S1. Why: privilege on the deployed site. (assumed)
+
+## Not wanted
+
+## Validation
+- V1 A finding names the principal, the input it controls and the path from the entry point to the sink, with file and symbol for each step.
+- V2 A finding against S1-S3 assumes P2 is trusted: it shows input from P1 or a file a P2 didn't author reaching the sink.
+- V3 Check helper behavior with `ahoy test-unit` and `ahoy test-kernel`. Check a workflow finding against the rulesets and environments in the repository settings, which the source doesn't show.
+
+## Surfaces
+### S1 Helper public API
+- paths: `src/Helper.php`, `src/Helpers/**`, `src/Report/**`, `src/Traits/BatchTrait.php`, `src/Traits/TreeSyncTrait.php`, `src/Traits/TreeExportTrait.php`, `src/Traits/PathUriTrait.php`, `drupal_helpers.services.yml`
+- reached by: P2, with data from P1
+- input: method arguments from deploy hooks; existing entity values read back during sync and export
+- invariants:
+  - I1 Each report message passes every variable value through a `t()` placeholder, and the reporter logs it as a `@message` placeholder value. Enforced: `src/Report/Reporter.php` `surface()`.
+  - I2 Granting or revoking a permission that no module defines throws before the role changes. Enforced: `src/Helpers/Role.php` `assertPermissionsExist()`.
+  - I3 The facade throws before returning a helper whose required modules aren't installed. Enforced: `src/Helper.php` (`requiredModules()` check).
+- sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
+
+### S2 CSV import and export
+- paths: `src/Traits/CsvTrait.php`, `src/Helpers/Redirect.php`, `src/Helpers/Alias.php`
+- reached by: P2, with file content from wherever P2 got it
+- input: CSV rows of sources, targets, status codes and languages; export file paths
+- invariants:
+  - I4 An unreadable or missing CSV file throws before any row is processed. Enforced: `src/Traits/CsvTrait.php` `readCsvRows()`.
+  - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Helpers/Redirect.php` (each `$this->t()` call).
+- sinks: redirect and path alias entity saves and deletes, the export file write
+
+### S3 Config and module operations
+- paths: `src/Helpers/Config.php`, `src/Helpers/Module.php`
+- reached by: P2
+- input: module and config names; YAML files under a module's `config/<subdirectory>/`
+- invariants:
+  - I6 `import()` reads YAML only from the named module's own `config/` directory, and reports a missing file without saving. Enforced: `src/Helpers/Config.php` `import()`.
+- sinks: config writes and deletes, module uninstall, the forced removal of an orphaned module's entities and config
+
+### S4 CI and release pipeline
+- paths: `.github/workflows/**`, `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `renovate.json`
+- reached by: P3, P4, and upstream action and package publishers
+- input: branch and tag names, commit content, action and tooling releases
+- invariants:
+  - I7 Every workflow starts from `permissions: {}` and grants each job only what it needs. Enforced: `.github/workflows/*.yml` `permissions`.
+  - I8 Deploy runs only for a successful `Test` run of a push to this repository. Enforced: `.github/workflows/deploy.yml` job `if`.
+  - I9 Only a version tag on the default branch or a `[0-9]+.x` branch deploys as a tag. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote`.
+  - I10 A version tag deploys through the `release` environment, which needs a P4 review. The default branch and the `.x` branches deploy through `canary`, which has none. A `workflow_run` job's ref is always the default branch, so the environment's branch policy doesn't apply, and the `environment` expression in `deploy.yml` holds this invariant alone. Enforced: `.github/workflows/deploy.yml` `environment`.
+  - I11 `scripts/eddy-tooling` installs the tooling release that `scripts/.eddy-tooling-version` allows. When the file is missing, it installs the newest release and records it. Enforced: `scripts/eddy-tooling`.
+- sinks: `DEPLOY_SSH_KEY` on the runner, `git push` to Drupal.org, Renovate automerge of action updates
+
+## Global invariants
+- G1 The module exposes nothing to site visitors: it registers no routes, forms, permissions or plugins. Enforced: the absence of `*.routing.yml`, `*.permissions.yml` and `src/Form/`.
+- G2 Every `[0-9]+.x` branch can publish a version tag through I9, so each one needs the same protection as the default branch (assumed).

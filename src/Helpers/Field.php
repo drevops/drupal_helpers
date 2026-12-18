@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Helpers;
 
-use Drupal\Component\Utility\DeprecationHelper;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\DeletedFieldsRepositoryInterface;
@@ -23,7 +22,7 @@ class Field extends HelperBase {
     Reporter $reporter,
     protected DeletedFieldsRepositoryInterface $deletedFieldsRepository,
     protected EntityDisplayRepositoryInterface $entityDisplayRepository,
-    protected ?FieldPurger $fieldPurger = NULL,
+    protected FieldPurger $fieldPurger,
   ) {
     parent::__construct($entity_type_manager, $reporter);
   }
@@ -354,31 +353,8 @@ class Field extends HelperBase {
    */
   protected function purge(): void {
     do {
-      DeprecationHelper::backwardsCompatibleCall(
-        \Drupal::VERSION,
-        '11.4.0',
-        fn() => $this->purgeViaService($this->batchSize),
-        fn() => field_purge_batch($this->batchSize),
-      );
+      $this->fieldPurger->purgeBatch($this->batchSize);
     } while ($this->hasPendingPurge());
-  }
-
-  /**
-   * Purge a batch of deleted field data via the FieldPurger service.
-   *
-   * @param int $batch_size
-   *   Maximum number of field data records to purge in this batch.
-   *
-   * @throws \RuntimeException
-   *   When the FieldPurger service is unavailable, which would otherwise let
-   *   the purge silently no-op and leave orphaned data behind.
-   */
-  protected function purgeViaService(int $batch_size): void {
-    if (!$this->fieldPurger instanceof FieldPurger) {
-      throw new \RuntimeException('The "Drupal\Core\Field\FieldPurger" service is required to purge deleted field data on Drupal 11.4.0 and later.');
-    }
-
-    $this->fieldPurger->purgeBatch($batch_size);
   }
 
   /**
