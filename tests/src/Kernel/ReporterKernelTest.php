@@ -32,8 +32,8 @@ class ReporterKernelTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('user');
 
-    $vocab_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
-    $vocab_storage->create(['vid' => 'tags', 'name' => 'Tags'])->save();
+    $vocabulary_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
+    $vocabulary_storage->create(['vid' => 'tags', 'name' => 'Tags'])->save();
   }
 
   /**
