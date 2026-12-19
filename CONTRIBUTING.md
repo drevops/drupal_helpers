@@ -15,6 +15,7 @@ Use the [GitHub issue queue](https://github.com/drevops/drupal_helpers/issues) t
      - PHP 8.3 or newer for Drupal 11
      - PHP 8.5 or newer for Drupal 12
    - Composer
+   - Node.js 22.22.2 or later with npm, for the JavaScript tools that the build installs
    - [Ahoy](https://github.com/ahoy-cli/ahoy)
 2. Fork and clone this repository.
 3. Build the site:
@@ -157,6 +158,7 @@ The following tools check the codebase. The `drevops/eddy-tooling` package suppl
 - PHPStan analyzes PHP code statically.
 - Drupal Rector finds deprecated PHP code and fixes it.
 - Twig CS Fixer checks Twig templates.
+- CSpell checks the spelling.
 - `php docs.php --fail-on-change` checks that the README API reference is up to date.
 
 To change a configuration file, copy the tooling's version into the project root, edit the copy, then run the build again:
@@ -311,3 +313,5 @@ curl -fsSL https://eddy.drevops.com/install > eddy-install.php && php eddy-insta
 ```
 
 [Configure the GitHub repository](https://eddy.drevops.com/installation#configure-the-github-repository) lists the permissions the token needs.
+
+The `Audit` workflow, `audit.yml`, uploads OpenSSF Scorecard, CodeQL and Semgrep results to the **Security** tab. On a private repository, the uploads need GitHub Advanced Security.
