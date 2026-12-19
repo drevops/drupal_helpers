@@ -231,6 +231,21 @@ class BatchTraitTest extends TestCase {
   }
 
   /**
+   * Tests that a batch run inside a callback keeps the outer results intact.
+   */
+  public function testBatchNestedKeepsOuterResults(): void {
+    $this->helper->batch(['a', 'b'], function (string $item, array $context): void {
+      $context['results'][] = $item;
+
+      $this->helper->batch(['inner'], function (string $inner, array $inner_context): void {
+        $inner_context['results'][] = $inner;
+      }, 'inner items');
+    }, 'items');
+
+    $this->assertSame(['a', 'b'], $this->helper->getBatchResults());
+  }
+
+  /**
    * Tests that results accumulate across sandbox invocations.
    */
   public function testBatchResultsAccumulateAcrossInvocations(): void {

@@ -69,13 +69,15 @@ trait TreeExportTrait {
 
     $indent = str_repeat('  ', $depth + 1);
     $lines = [];
-    $next_index = 0;
+    // PHP assigns the first unkeyed value 0, and each later one the highest
+    // integer key so far plus 1, which can be negative.
+    $next_index = NULL;
 
     foreach ($tree as $key => $value) {
-      $rendered_key = $key === $next_index ? '' : var_export($key, TRUE) . ' => ';
+      $rendered_key = $key === ($next_index ?? 0) ? '' : var_export($key, TRUE) . ' => ';
 
       if (is_int($key)) {
-        $next_index = max($next_index, $key + 1);
+        $next_index = $next_index === NULL ? $key + 1 : max($next_index, $key + 1);
       }
 
       $rendered_value = is_array($value) ? $this->renderPhp($value, $depth + 1) : var_export($value, TRUE);

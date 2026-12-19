@@ -18,7 +18,6 @@ use Drupal\drupal_helpers\Helpers\Module;
 use Drupal\drupal_helpers\Helpers\Redirect;
 use Drupal\drupal_helpers\Helpers\Role;
 use Drupal\drupal_helpers\Helpers\Term;
-use Drupal\drupal_helpers\Helpers\Translation;
 use Drupal\drupal_helpers\Helpers\User;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
@@ -83,7 +82,6 @@ class HelperFacadeTest extends KernelTestBase {
       'role' => ['role', Role::class],
       'display' => ['display', Display::class],
       'module' => ['module', Module::class],
-      'translation' => ['translation', Translation::class],
     ];
   }
 
@@ -199,13 +197,10 @@ class HelperFacadeTest extends KernelTestBase {
    * Tests that the translation helper fails clearly without the locale module.
    */
   public function testTranslationRequiresLocale(): void {
-    $translation = Helper::translation();
-    $this->assertSame($this->container->get('drupal_helpers.translation'), $translation);
-
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('The "locale.storage" service is required; enable the locale module.');
+    $this->expectExceptionMessage('Required modules not installed: locale.');
 
-    $translation->set('fr', 'Submit', 'Envoyer');
+    Helper::translation();
   }
 
   /**

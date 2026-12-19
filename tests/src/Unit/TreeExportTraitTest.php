@@ -100,6 +100,8 @@ class TreeExportTraitTest extends TestCase {
       'numeric parent between leaves' => [[0 => 'News', 2020 => ['January', 2021 => ['Q1']], 1 => 'Events']],
       'numeric parent first' => [[2020 => ['January'], 0 => 'News', 1 => 'Events']],
       'numeric string parent' => [['2020' => ['January'], 0 => 'News']],
+      'negative parent before leaf' => [[-2 => ['January'], 0 => 'News']],
+      'negative parent then implicit leaf' => [[-2 => ['January'], -1 => 'News']],
       'menu tree' => [['Home' => '/', 'About' => ['path' => '/about', 'children' => ['Team' => '/about/team']]]],
     ];
   }

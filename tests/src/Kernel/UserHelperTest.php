@@ -209,10 +209,11 @@ class UserHelperTest extends KernelTestBase {
   public function testCreateWithoutSkippingExisting(): void {
     $existing = $this->userHelper->create('jane@example.com', [], ['name' => 'jane']);
 
-    $user = $this->userHelper->create('jane.doe@example.com', [], ['name' => 'jane_doe'], FALSE);
+    $user = $this->userHelper->create('jane@example.com', [], ['name' => 'jane_doe'], FALSE);
 
     $this->assertNotSame($existing->id(), $user->id());
     $this->assertSame(2, $this->reporter()->count(Reporter::CREATED));
+    $this->assertCount(2, $this->container->get('entity_type.manager')->getStorage('user')->loadMultiple());
   }
 
   /**

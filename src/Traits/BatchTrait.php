@@ -304,14 +304,19 @@ trait BatchTrait {
     $total = count($items);
     $errors = [];
     $skipped = 0;
+    // A callback can start another batch on this helper, so the accumulator
+    // stays local until the run ends.
+    $results = [];
 
     foreach (array_values($items) as $index => $item) {
-      $context = ['index' => $index, 'total' => $total, 'results' => &$this->batchResults];
+      $context = ['index' => $index, 'total' => $total, 'results' => &$results];
 
       if (!$this->batchInvoke($callback, $item, $context, $continue_on_error, $errors)) {
         $skipped++;
       }
     }
+
+    $this->batchResults = $results;
 
     return $this->batchFinish($label, $total, $errors, $status, $skipped);
   }

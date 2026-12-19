@@ -169,6 +169,46 @@ class BlockHelperTest extends TestCase {
   }
 
   /**
+   * Tests that a failed replacement restores the existing block.
+   */
+  public function testPlaceReplaceFailureRestoresExisting(): void {
+    $original = ['id' => 'olivero_system_powered_by_block', 'plugin' => 'system_powered_by_block', 'region' => 'content'];
+
+    $existing = $this->createMock(EntityInterface::class);
+    $existing->method('toArray')->willReturn($original);
+    $existing->expects($this->once())->method('delete');
+
+    $replacement = $this->createMock(EntityInterface::class);
+    $replacement->method('save')->willThrowException(new \RuntimeException('save failed'));
+
+    $restored = $this->createMock(EntityInterface::class);
+    $restored->expects($this->once())->method('save');
+
+    $created = [];
+    $storage = $this->mockStorage('block');
+    $storage->method('load')->willReturn($existing);
+    $storage->method('create')->willReturnCallback(function (array $values) use (&$created, $replacement, $restored): EntityInterface {
+      $created[] = $values;
+
+      return count($created) === 1 ? $replacement : $restored;
+    });
+
+    $message = NULL;
+
+    try {
+      $this->blockHelper->place('system_powered_by_block', 'olivero', 'footer_top', [], FALSE);
+    }
+    catch (\RuntimeException $exception) {
+      $message = $exception->getMessage();
+    }
+
+    $this->assertSame('save failed', $message);
+    $this->assertCount(2, $created);
+    $this->assertSame($original, $created[1]);
+    $this->assertSame([], $this->reportedMessages());
+  }
+
+  /**
    * Tests placing multiple blocks counts only the placed ones.
    */
   public function testPlaceMultiple(): void {

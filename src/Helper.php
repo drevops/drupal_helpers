@@ -138,6 +138,8 @@ class Helper {
    * Get the interface translation helper service.
    */
   public static function translation(): Translation {
+    static::checkModules(['locale']);
+
     /** @var \Drupal\drupal_helpers\Helpers\Translation */
     return \Drupal::service('drupal_helpers.translation');
   }
@@ -219,8 +221,19 @@ class Helper {
    *   If any required modules are missing.
    */
   protected static function checkRequirements(HelperBase $helper): void {
-    $required = $helper->requiredModules();
+    static::checkModules($helper->requiredModules());
+  }
 
+  /**
+   * Check that modules are installed.
+   *
+   * @param string[] $required
+   *   Module machine names.
+   *
+   * @throws \RuntimeException
+   *   If any of the modules are missing.
+   */
+  protected static function checkModules(array $required): void {
     if ($required === []) {
       return;
     }

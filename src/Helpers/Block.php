@@ -65,6 +65,7 @@ class Block extends HelperBase {
     $storage = $this->entityTypeManager->getStorage('block');
 
     $existing = $storage->load($id);
+    $original = NULL;
 
     if ($existing instanceof EntityInterface) {
       if ($skip_existing) {
@@ -77,19 +78,29 @@ class Block extends HelperBase {
 
       // A config entity ID is unique, so the new block cannot be saved beside
       // the existing one.
+      $original = $existing->toArray();
       $existing->delete();
     }
 
-    $block = $storage->create([
-      'id' => $id,
-      'plugin' => $plugin_id,
-      'theme' => $theme,
-      'region' => $region,
-      'weight' => $options['weight'] ?? 0,
-      'settings' => $options['settings'] ?? [],
-      'visibility' => $options['visibility'] ?? [],
-    ]);
-    $block->save();
+    try {
+      $block = $storage->create([
+        'id' => $id,
+        'plugin' => $plugin_id,
+        'theme' => $theme,
+        'region' => $region,
+        'weight' => $options['weight'] ?? 0,
+        'settings' => $options['settings'] ?? [],
+        'visibility' => $options['visibility'] ?? [],
+      ]);
+      $block->save();
+    }
+    catch (\Throwable $exception) {
+      if ($original !== NULL) {
+        $storage->create($original)->save();
+      }
+
+      throw $exception;
+    }
 
     $args = [
       '@plugin' => $plugin_id,
