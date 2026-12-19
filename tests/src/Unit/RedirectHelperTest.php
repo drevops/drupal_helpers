@@ -155,18 +155,18 @@ class RedirectHelperTest extends TestCase {
   /**
    * Data provider for testParseStatusCode().
    *
-   * @return array<int, array{string, int}>
+   * @return array<string, array{string, int}>
    *   Raw value and expected parsed status code.
    */
   public static function dataProviderParseStatusCode(): array {
     return [
-      ['', 301],
-      ['301', 301],
-      ['302', 302],
-      ['308', 308],
-      ['300', 300],
-      ['399', 399],
-      ['  302  ', 302],
+      'empty defaults to 301' => ['', 301],
+      'moved permanently' => ['301', 301],
+      'found' => ['302', 302],
+      'permanent redirect' => ['308', 308],
+      'lower bound' => ['300', 300],
+      'upper bound' => ['399', 399],
+      'surrounding whitespace' => ['  302  ', 302],
     ];
   }
 
@@ -185,16 +185,16 @@ class RedirectHelperTest extends TestCase {
   /**
    * Data provider for testParseStatusCodeInvalid().
    *
-   * @return array<int, array{string}>
+   * @return array<string, array{string}>
    *   Raw values that are not valid 3xx status codes.
    */
   public static function dataProviderParseStatusCodeInvalid(): array {
     return [
-      ['abc'],
-      ['404'],
-      ['200'],
-      ['2xx'],
-      ['-1'],
+      'letters' => ['abc'],
+      'not found' => ['404'],
+      'ok' => ['200'],
+      'digit and letters' => ['2xx'],
+      'negative' => ['-1'],
     ];
   }
 
