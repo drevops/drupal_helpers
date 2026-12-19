@@ -69,7 +69,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - sinks: config writes and deletes, module uninstall, the forced removal of an orphaned module's entities and config
 
 ### S4 CI and release pipeline
-- paths: `.github/workflows/**`, `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `renovate.json`
+- paths: `.github/workflows/**`, `.github/release-drafter.yml`, `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `renovate.json`
 - reached by: P3, P4, and upstream action and package publishers
 - input: branch and tag names, commit content, action and tooling releases
 - invariants:
