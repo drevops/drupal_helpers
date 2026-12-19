@@ -14,6 +14,8 @@ use Drupal\field\FieldStorageConfigInterface;
 
 /**
  * Field helpers for deploy hooks.
+ *
+ * Requires the core 'field' module.
  */
 class Field extends HelperBase {
 
@@ -25,6 +27,13 @@ class Field extends HelperBase {
     protected FieldPurger $fieldPurger,
   ) {
     parent::__construct($entity_type_manager, $reporter);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['field'];
   }
 
   /**

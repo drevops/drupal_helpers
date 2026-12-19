@@ -40,7 +40,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - invariants:
   - I1 Each report message passes every variable value through a `t()` placeholder, and the reporter logs it as a `@message` placeholder value. Enforced: `src/Report/Reporter.php` `surface()`.
   - I2 Granting or revoking a permission that no module defines throws before the role changes. Enforced: `src/Helpers/Role.php` `assertPermissionsExist()`.
-  - I3 The facade throws before returning a helper whose required modules aren't installed. Enforced: `src/Helper.php` (`requiredModules()` check).
+  - I3 The facade throws before returning a helper whose required modules aren't installed. Every `HelperBase` helper that needs a module declares it. Enforced: `src/Helper.php` (`requiredModules()` check).
 - sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
