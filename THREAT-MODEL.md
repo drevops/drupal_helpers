@@ -44,7 +44,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I15 `Entity::deleteAll('user')` keeps the anonymous account (uid 0) and the administrator account (uid 1). Enforced: `src/Helpers/Entity.php` `deleteAll()`.
   - I16 `User::create()` returns an existing account only when both its username and its email match, and throws when another account shares only 1 of them. Enforced: `src/Helpers/User.php` `create()`.
   - I17 Each batched call in a hook keeps its own state in the sandbox, matched by its position among the hook's batched calls, so 1 call never processes another call's items. This relies on the runner unsetting `#finished` after each invocation, as core and Drush do, and on the hook making its batched calls in the same order each time. Enforced: `src/Traits/BatchTrait.php` `batch()`.
-  - I19 Each `Field` method takes the entity type first and throws when it is not defined, and `delete()` removes the storage of that 1 entity type only, so a misordered call never deletes another storage. Enforced: `src/Helpers/Field.php` `assertEntityType()` and `delete()`.
+  - I19 Each `Field` method takes the entity type first and throws when it is not defined, and `delete()` removes the storage of that 1 entity type only, so a call with its arguments out of order never deletes another storage. Enforced: `src/Helpers/Field.php` `assertEntityType()` and `delete()`.
 - sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
