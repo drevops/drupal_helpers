@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Drupal\Core\Language\LanguageInterface;
+use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Redirect;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\redirect\Entity\Redirect as RedirectEntity;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Redirect helper service.
@@ -18,6 +21,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Redirect::class)]
 #[RunTestsInSeparateProcesses]
 class RedirectHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -40,6 +45,15 @@ class RedirectHelperTest extends KernelTestBase {
     $this->installConfig(['system']);
 
     $this->redirectHelper = $this->container->get('drupal_helpers.redirect');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function tearDown(): void {
+    $this->removeTempFiles();
+
+    parent::tearDown();
   }
 
   /**
@@ -145,10 +159,30 @@ class RedirectHelperTest extends KernelTestBase {
       ['source' => 'page-three', 'target' => '/target-three'],
     ]);
 
-    $this->assertEquals(2, $count);
+    $this->assertSame(2, $count);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $this->assertCount(3, $storage->loadMultiple());
+  }
+
+  /**
+   * Tests that creating multiple redirects applies each item's language.
+   */
+  public function testCreateMultipleWithLanguage(): void {
+    $this->redirectHelper->create('page', '/en-target', 301, TRUE, 'en');
+
+    $count = $this->redirectHelper->createMultiple([
+      ['source' => 'page', 'target' => '/fr-target', 'langcode' => 'fr'],
+      ['source' => 'page', 'target' => '/en-target', 'langcode' => 'en'],
+      ['source' => 'other', 'target' => '/other-target'],
+    ]);
+
+    $this->assertSame(2, $count);
+    $this->assertSame([
+      ['source' => 'other', 'uri' => 'internal:/other-target', 'status_code' => 301, 'language' => 'und'],
+      ['source' => 'page', 'uri' => 'internal:/en-target', 'status_code' => 301, 'language' => 'en'],
+      ['source' => 'page', 'uri' => 'internal:/fr-target', 'status_code' => 301, 'language' => 'fr'],
+    ], $this->snapshotRedirects());
   }
 
   /**
@@ -189,7 +223,7 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->deleteAll();
 
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 3 redirect entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $all = $storage->loadMultiple();
@@ -208,17 +242,10 @@ class RedirectHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $this->assertCount(125, $storage->loadMultiple());
 
-    $sandbox = [];
-    $helper = clone $this->redirectHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::redirect($sandbox, 50)->deleteAll());
 
-    do {
-      $result = $helper->deleteAll();
-    } while ($result === NULL);
-
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 125 redirect entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
     $all = $storage->loadMultiple();
@@ -245,8 +272,6 @@ class RedirectHelperTest extends KernelTestBase {
       ['vieux', '/nouveau', '301', 'fr'],
       ['home', '<front>', '301', 'und'],
     ], $this->readCsv($csv_path));
-
-    unlink($csv_path);
   }
 
   /**
@@ -258,8 +283,6 @@ class RedirectHelperTest extends KernelTestBase {
 
     $this->assertStringContainsString('Exported 0 redirects', $result);
     $this->assertEquals('', file_get_contents($csv_path));
-
-    unlink($csv_path);
   }
 
   /**
@@ -299,8 +322,6 @@ class RedirectHelperTest extends KernelTestBase {
     $storage->resetCache();
 
     $this->assertEquals($before, $this->snapshotRedirects());
-
-    unlink($csv_path);
   }
 
   /**
@@ -315,13 +336,11 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->importFromCsv($csv_path);
 
-    $this->assertNotNull($result);
+    $this->assertSame('Created 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $all = $storage->loadMultiple();
     $this->assertCount(3, $all);
-
-    unlink($csv_path);
   }
 
   /**
@@ -343,8 +362,6 @@ class RedirectHelperTest extends KernelTestBase {
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('fr', $redirect->get('language')->value);
     $this->assertEquals(301, $redirect->get('status_code')->value);
-
-    unlink($csv_path);
   }
 
   /**
@@ -365,8 +382,6 @@ class RedirectHelperTest extends KernelTestBase {
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('internal:/new-target', $redirect->get('redirect_redirect')->uri);
     $this->assertEquals(302, $redirect->get('status_code')->value);
-
-    unlink($csv_path);
   }
 
   /**
@@ -378,8 +393,6 @@ class RedirectHelperTest extends KernelTestBase {
     $csv_path = $this->writeCsv([['page', '/target', '301']]);
     $result = $this->redirectHelper->importFromCsv($csv_path);
     $this->assertEquals('Skipped 1.', $result);
-
-    unlink($csv_path);
   }
 
   /**
@@ -402,13 +415,14 @@ class RedirectHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $this->assertCount(2, $storage->loadMultiple());
 
-    $messages = $this->reporterMessages();
-    $this->assertStringContainsString('Line 2: missing source path', $messages);
-    $this->assertStringContainsString('Line 3: missing target path', $messages);
-    $this->assertStringContainsString('Line 4', $messages);
-    $this->assertStringContainsString('Line 5', $messages);
-
-    unlink($csv_path);
+    // The message placeholder HTML-escapes the exception text.
+    $failures = array_map(fn(array $record): string => htmlspecialchars_decode($record[1]), array_filter($this->reportedMessages(), fn(array $record): bool => $record[0] === Reporter::FAILED));
+    $this->assertSame([
+      'Line 2: missing source path',
+      'Line 3: missing target path',
+      'Line 4: invalid status code "abc"',
+      'Line 5: status code "404" is not a redirect status code (301, 302, 303, 307, 308)',
+    ], array_values($failures));
   }
 
   /**
@@ -427,8 +441,6 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->importFromCsv($csv_path);
     $this->assertEquals('Created 1, updated 1, skipped 1, failed 1.', $result);
-
-    unlink($csv_path);
   }
 
   /**
@@ -441,23 +453,24 @@ class RedirectHelperTest extends KernelTestBase {
     }
     $csv_path = $this->writeCsv($rows);
 
-    $sandbox = [];
-    $helper = clone $this->redirectHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    // The file is removed once the first invocation has read it, so a later
+    // invocation that read it again would throw.
+    $result = $this->runBatch(function (array &$sandbox) use ($csv_path): ?string {
+      $result = Helper::redirect($sandbox, 50)->importFromCsv($csv_path);
 
-    do {
-      $result = $helper->importFromCsv($csv_path);
-    } while ($result === NULL);
+      if (file_exists($csv_path)) {
+        unlink($csv_path);
+      }
 
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+      return $result;
+    });
+
+    $this->assertSame('Created 125.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $all = $storage->loadMultiple();
     $this->assertCount(125, $all);
-
-    unlink($csv_path);
   }
 
   /**
@@ -490,8 +503,6 @@ class RedirectHelperTest extends KernelTestBase {
     $storage->resetCache();
     $this->assertCount(1, $storage->loadMultiple());
     $this->assertCount(1, $storage->loadByProperties(['redirect_source__path' => 'keep']));
-
-    unlink($csv_path);
   }
 
   /**
@@ -502,8 +513,6 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->deleteFromCsv($csv_path);
     $this->assertEquals('Skipped 1.', $result);
-
-    unlink($csv_path);
   }
 
   /**
@@ -525,8 +534,6 @@ class RedirectHelperTest extends KernelTestBase {
     $redirect = reset($remaining);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('en', $redirect->get('language')->value);
-
-    unlink($csv_path);
   }
 
   /**
@@ -540,78 +547,64 @@ class RedirectHelperTest extends KernelTestBase {
     }
     $csv_path = $this->writeCsv($rows);
 
-    $sandbox = [];
-    $helper = clone $this->redirectHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::redirect($sandbox, 50)->deleteFromCsv($csv_path));
 
-    do {
-      $result = $helper->deleteFromCsv($csv_path);
-    } while ($result === NULL);
-
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
-    $this->assertStringContainsString('Deleted 125', $result);
+    $this->assertSame('Deleted 125.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $storage->resetCache();
     /** @phpstan-ignore method.impossibleType */
     $this->assertEmpty($storage->loadMultiple());
+  }
 
-    unlink($csv_path);
+  /**
+   * Tests that 2 CSV runs in 1 hook keep separate tallies.
+   */
+  public function testCsvRunsInOneHookKeepSeparateTallies(): void {
+    $this->redirectHelper->create('remove-me', '/target');
+    $import_path = $this->writeCsv([['a', '/target-a'], ['b', '/target-b'], ['c', '/target-c']]);
+    $delete_path = $this->writeCsv([['remove-me'], ['ghost']]);
+
+    $results = $this->runBatch(fn(array &$sandbox): array => [
+      Helper::redirect($sandbox, 2)->importFromCsv($import_path),
+      Helper::redirect($sandbox, 2)->deleteFromCsv($delete_path),
+    ]);
+
+    $this->assertSame(['Created 3.', 'Deleted 1, skipped 1.'], $results);
+    $this->assertSame(2, $this->batchInvocations);
   }
 
   /**
    * Tests path to URI conversion indirectly via create().
+   *
+   * @dataProvider dataProviderPathToUri
    */
-  public function testPathToUri(): void {
-    $redirect = $this->redirectHelper->create('source-one', 'target-page', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('internal:/target-page', $redirect->get('redirect_redirect')->uri);
+  #[DataProvider('dataProviderPathToUri')]
+  public function testPathToUri(string $target, string $expected_uri): void {
+    $redirect = $this->redirectHelper->create('source', $target, 301, FALSE);
 
-    $redirect = $this->redirectHelper->create('source-two', '/target-page', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('internal:/target-page', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-three', 'https://example.com', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('https://example.com', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-four', 'internal:/already-prefixed', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('internal:/already-prefixed', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-five', 'entity:node/1', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('entity:node/1', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-six', 'route:<front>', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-seven', '<front>', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
-
-    $redirect = $this->redirectHelper->create('source-eight', 'mailto:info@example.com', 301, FALSE);
-    $this->assertInstanceOf(RedirectEntity::class, $redirect);
-    $this->assertEquals('mailto:info@example.com', $redirect->get('redirect_redirect')->uri);
+    $this->assertEquals($expected_uri, $redirect->get('redirect_redirect')->uri);
   }
 
   /**
-   * The shared reporter service.
+   * Data provider for testPathToUri().
+   *
+   * @return array<string, array{string, string}>
+   *   Target path and the expected stored URI.
    */
-  protected function reporter(): Reporter {
-    return $this->container->get('drupal_helpers.reporter');
-  }
-
-  /**
-   * All reporter message texts joined into a single string.
-   */
-  protected function reporterMessages(): string {
-    $texts = array_map(static fn(array $message): string => $message['message'], $this->reporter()->messages());
-
-    return implode("\n", $texts);
+  public static function dataProviderPathToUri(): array {
+    return [
+      'relative path' => ['target-page', 'internal:/target-page'],
+      'absolute path' => ['/target-page', 'internal:/target-page'],
+      'external URL' => ['https://example.com', 'https://example.com'],
+      'internal URI' => ['internal:/already-prefixed', 'internal:/already-prefixed'],
+      'entity URI' => ['entity:node/1', 'entity:node/1'],
+      'route URI' => ['route:<front>', 'route:<front>'],
+      'front token' => ['<front>', 'route:<front>'],
+      'mailto URI' => ['mailto:info@example.com', 'mailto:info@example.com'],
+    ];
   }
 
   /**
@@ -640,30 +633,6 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
-   * Write rows to a temporary CSV file and return its path.
-   *
-   * @param array<int, array<int, string>> $rows
-   *   CSV rows.
-   *
-   * @return string
-   *   Path to the written CSV file.
-   */
-  protected function writeCsv(array $rows): string {
-    $csv_path = $this->tempFile();
-
-    $handle = fopen($csv_path, 'w');
-    $this->assertIsResource($handle);
-
-    foreach ($rows as $row) {
-      fputcsv($handle, fields: $row, escape: '\\');
-    }
-
-    fclose($handle);
-
-    return $csv_path;
-  }
-
-  /**
    * Read a CSV file into an array of string-column rows.
    *
    * @param string $path
@@ -685,15 +654,6 @@ class RedirectHelperTest extends KernelTestBase {
     fclose($handle);
 
     return $rows;
-  }
-
-  /**
-   * Build a unique temporary CSV file path.
-   */
-  protected function tempFile(): string {
-    $directory = $this->container->get('file_system')->getTempDirectory();
-
-    return $directory . '/dh_redirect_' . uniqid() . '.csv';
   }
 
 }

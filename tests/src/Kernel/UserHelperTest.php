@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Drupal\drupal_helpers\Helpers\User;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the User helper service.
@@ -15,6 +18,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(User::class)]
 #[RunTestsInSeparateProcesses]
 class UserHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -123,8 +128,7 @@ class UserHelperTest extends KernelTestBase {
   public function testAssignRolesUserNotFound(): void {
     $this->userHelper->assignRoles('ghost@example.com', ['editor']);
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+    $this->assertSame(['User "ghost@example.com" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -152,8 +156,65 @@ class UserHelperTest extends KernelTestBase {
   public function testRemoveRolesUserNotFound(): void {
     $this->userHelper->removeRoles('phantom@example.com', ['editor']);
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+    $this->assertSame(['User "phantom@example.com" not found - skipped.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that creating an account matching an existing one returns it.
+   *
+   * @dataProvider dataProviderCreateSkipsExisting
+   */
+  #[DataProvider('dataProviderCreateSkipsExisting')]
+  public function testCreateSkipsExisting(string $email, array $fields, string $expected_name): void {
+    $existing = $this->userHelper->create('jane@example.com', [], ['name' => 'jane']);
+    $this->reporter()->reset();
+
+    $user = $this->userHelper->create($email, ['editor'], $fields);
+
+    $this->assertSame($existing->id(), $user->id());
+    $this->assertFalse($user->hasRole('editor'));
+    $this->assertSame([[Reporter::SKIPPED, sprintf('User "%s" already exists - skipped.', $expected_name)]], $this->reportedMessages());
+    $this->assertCount(1, $this->container->get('entity_type.manager')->getStorage('user')->loadMultiple());
+  }
+
+  /**
+   * Data provider for testCreateSkipsExisting().
+   *
+   * @return array<string, array{string, array<string, string>, string}>
+   *   Email, extra fields and the name in the skipped message.
+   */
+  public static function dataProviderCreateSkipsExisting(): array {
+    return [
+      'same email' => ['jane@example.com', [], 'jane@example.com'],
+      'same name' => ['other@example.com', ['name' => 'jane'], 'jane'],
+      'same email and other name' => ['jane@example.com', ['name' => 'someone'], 'someone'],
+    ];
+  }
+
+  /**
+   * Tests that creating without skipping existing accounts makes a new one.
+   */
+  public function testCreateWithoutSkippingExisting(): void {
+    $existing = $this->userHelper->create('jane@example.com', [], ['name' => 'jane']);
+
+    $user = $this->userHelper->create('jane.doe@example.com', [], ['name' => 'jane_doe'], FALSE);
+
+    $this->assertNotSame($existing->id(), $user->id());
+    $this->assertSame(2, $this->reporter()->count(Reporter::CREATED));
+  }
+
+  /**
+   * Tests that creating multiple users returns existing accounts in place.
+   */
+  public function testCreateMultipleSkipsExisting(): void {
+    $existing = $this->userHelper->create('user2@example.com');
+
+    $users = $this->userHelper->createMultiple(['user1@example.com', 'user2@example.com']);
+
+    $this->assertCount(2, $users);
+    $this->assertSame($existing->id(), $users[1]->id());
+    $this->assertSame(2, $this->reporter()->count(Reporter::CREATED));
+    $this->assertSame(1, $this->reporter()->count(Reporter::SKIPPED));
   }
 
 }

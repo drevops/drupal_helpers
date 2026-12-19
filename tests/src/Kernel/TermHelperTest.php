@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Drupal\taxonomy\TermInterface;
-use Drupal\drupal_helpers\Helpers\Term;
-use Drupal\KernelTests\KernelTestBase;
-use PHPUnit\Framework\Attributes\CoversClass;
 use Drupal\Component\Serialization\Yaml;
+use Drupal\drupal_helpers\Helper;
+use Drupal\drupal_helpers\Helpers\Term;
+use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\KernelTests\KernelTestBase;
+use Drupal\taxonomy\TermInterface;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Term helper service.
@@ -17,6 +20,8 @@ use Drupal\Component\Serialization\Yaml;
 #[CoversClass(Term::class)]
 #[RunTestsInSeparateProcesses]
 class TermHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -37,11 +42,7 @@ class TermHelperTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('user');
 
-    $vocabulary_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
-    $vocabulary_storage->create([
-      'vid' => 'tags',
-      'name' => 'Tags',
-    ])->save();
+    $this->createVocabularyFixture();
 
     $this->termHelper = $this->container->get('drupal_helpers.term');
   }
@@ -260,8 +261,33 @@ class TermHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $this->assertCount(2, $storage->loadByProperties(['vid' => 'tags']));
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+    $this->assertSame(['Refused to delete every term in "tags" from an empty sync tree; use deleteAll() to clear it intentionally.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that sync mode deletes nested terms deepest-first, each once.
+   */
+  public function testCreateTreeSyncDeletesDeepestFirst(): void {
+    $this->termHelper->createTree('tags', [
+      'Finance' => [
+        'Budgets' => ['Quarterly'],
+      ],
+      // phpcs:ignore Squiz.Arrays.ArrayDeclaration.NoKeySpecified
+      'News',
+    ]);
+    $ids = $this->termIdsByName('tags');
+    $this->reporter()->reset();
+
+    $this->termHelper->createTree('tags', ['News'], Term::MODE_SYNC);
+
+    $this->assertSame([
+      [Reporter::UPDATED, sprintf('Updated term "News" (tid: %s) in "tags".', $ids['News'])],
+      [Reporter::DELETED, sprintf('Deleted term "Quarterly" (tid: %s) from "tags".', $ids['Quarterly'])],
+      [Reporter::DELETED, sprintf('Deleted term "Budgets" (tid: %s) from "tags".', $ids['Budgets'])],
+      [Reporter::DELETED, sprintf('Deleted term "Finance" (tid: %s) from "tags".', $ids['Finance'])],
+    ], $this->reportedMessages());
+    $this->assertSame(3, $this->reporter()->count(Reporter::DELETED));
+    $this->assertSame(['News'], $this->termHelper->exportTree('tags'));
   }
 
   /**
@@ -411,10 +437,60 @@ class TermHelperTest extends KernelTestBase {
     $storage->create(['vid' => 'tags', 'name' => 'ChildA', 'parent' => $first->id()])->save();
     $storage->create(['vid' => 'tags', 'name' => 'ChildB', 'parent' => $second->id()])->save();
 
-    $this->termHelper->exportTree('tags');
+    $this->assertSame(['Dup' => ['ChildB']], $this->termHelper->exportTree('tags'));
+    $this->assertSame(['Parent terms share the name "Dup" at the same level; the exported tree can only keep one.'], $this->messengerMessages('warning'));
+  }
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+  /**
+   * Tests exporting and re-creating a tree with a numeric parent name.
+   */
+  public function testExportTreeNumericParentRoundTrip(): void {
+    $tree = [0 => 'News', 2020 => ['January', 'February'], 1 => 'Events'];
+    $this->termHelper->createTree('tags', $tree);
+
+    $exported = $this->termHelper->exportTree('tags');
+    $this->assertSame($tree, $exported);
+
+    $php = $this->termHelper->exportTree('tags', Term::FORMAT_PHP);
+    $expected = <<<'PHP'
+    [
+      'News',
+      2020 => [
+        'January',
+        'February',
+      ],
+      1 => 'Events',
+    ]
+    PHP;
+    $this->assertSame($expected, $php);
+
+    $this->termHelper->deleteAll('tags');
+    $this->termHelper->createTree('tags', eval('return ' . $php . ';'));
+
+    $this->assertSame($tree, $this->termHelper->exportTree('tags'));
+    $this->assertSame([], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that a numeric parent name matching a leaf position is kept.
+   */
+  public function testExportTreeNumericParentKeepsLeaves(): void {
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $storage->create(['vid' => 'tags', 'name' => 'Alpha', 'weight' => 0])->save();
+    $storage->create(['vid' => 'tags', 'name' => 'Beta', 'weight' => 1])->save();
+    $parent = $storage->create(['vid' => 'tags', 'name' => '1', 'weight' => 2]);
+    $parent->save();
+    $storage->create(['vid' => 'tags', 'name' => 'Child', 'parent' => $parent->id()])->save();
+
+    $tree = $this->termHelper->exportTree('tags');
+
+    $this->assertSame([0 => 'Alpha', 2 => 'Beta', 1 => ['Child']], $tree);
+    $this->assertSame([], $this->messengerMessages('warning'));
+
+    $this->termHelper->deleteAll('tags');
+    $this->termHelper->createTree('tags', $tree);
+
+    $this->assertSame($tree, $this->termHelper->exportTree('tags'));
   }
 
   /**
@@ -425,11 +501,36 @@ class TermHelperTest extends KernelTestBase {
 
     $result = $this->termHelper->deleteAll('tags');
 
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 3 taxonomy_term entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $remaining = $storage->loadByProperties(['vid' => 'tags']);
     $this->assertEmpty($remaining);
+  }
+
+  /**
+   * Tests that children removed with their parent are counted as skipped.
+   */
+  public function testBatchQueryCountsCascadedChildrenAsSkipped(): void {
+    $this->termHelper->createTree('tags', [
+      'Finance' => ['Budgets', 'Grants'],
+      // phpcs:ignore Squiz.Arrays.ArrayDeclaration.NoKeySpecified
+      'Operations',
+    ]);
+    $this->reporter()->reset();
+
+    $query = $this->container->get('entity_type.manager')->getStorage('taxonomy_term')->getQuery()->accessCheck(FALSE)->sort('tid');
+    $deleted = [];
+    $result = Helper::entity()->batchQuery($query, function (TermInterface $term) use (&$deleted): void {
+      $deleted[] = $term->getName();
+      $term->delete();
+    }, status: Reporter::DELETED);
+
+    $this->assertSame(['Finance', 'Operations'], $deleted);
+    $this->assertSame('Processed 2 taxonomy_term entities, 2 skipped.', $result);
+    $this->assertSame(2, $this->reporter()->count(Reporter::DELETED));
+    $this->assertSame(2, $this->reporter()->count(Reporter::SKIPPED));
+    $this->assertSame([], $this->termHelper->exportTree('tags'));
   }
 
   /**
@@ -445,17 +546,13 @@ class TermHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $this->assertCount(125, $storage->loadByProperties(['vid' => 'tags']));
 
-    $sandbox = [];
-    $this->termHelper->setSandbox($sandbox);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::term($sandbox)->deleteAll('tags'));
 
-    do {
-      $result = $this->termHelper->deleteAll('tags');
-    } while ($result === NULL);
+    $this->assertSame('Processed 125 taxonomy_term entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
-    $remaining = $storage->loadByProperties(['vid' => 'tags']);
-    /** @phpstan-ignore method.impossibleType */
-    $this->assertEmpty($remaining);
+    $this->assertEmpty($storage->loadByProperties(['vid' => 'tags']));
   }
 
   /**

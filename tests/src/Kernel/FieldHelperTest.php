@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
+use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Field;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\entity_test\EntityTestHelper;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Field helper service.
@@ -19,6 +23,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Field::class)]
 #[RunTestsInSeparateProcesses]
 class FieldHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -113,9 +119,9 @@ class FieldHelperTest extends KernelTestBase {
    */
   public function testCreateAlreadyExists(): void {
     $first = $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'string', 'label' => 'Subtitle']);
+    $this->reporter()->reset();
 
-    // A second call with conflicting settings must leave the field untouched.
-    $second = $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'integer', 'label' => 'Changed']);
+    $second = $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'string', 'label' => 'Changed']);
 
     $this->assertEquals($first->id(), $second->id());
 
@@ -125,8 +131,32 @@ class FieldHelperTest extends KernelTestBase {
     $config = FieldConfig::loadByName('entity_test', 'entity_test', 'field_subtitle');
     $this->assertEquals('Subtitle', $config->label());
 
-    $messages = $this->container->get('messenger')->messagesByType('status');
-    $this->assertStringContainsString('already exists', (string) end($messages));
+    $this->assertSame([[Reporter::SKIPPED, 'Field "field_subtitle" already exists on entity_test.entity_test - skipped.']], $this->reportedMessages());
+  }
+
+  /**
+   * Tests that create() rejects an existing instance of a different type.
+   */
+  public function testCreateInstanceTypeMismatch(): void {
+    $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'string']);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Field "field_subtitle" already exists on entity_test.entity_test with type "string" and cannot be created as "integer".');
+
+    $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'integer']);
+  }
+
+  /**
+   * Tests that create() reports the display updates and the created field.
+   */
+  public function testCreateReportsDisplayUpdates(): void {
+    $this->fieldHelper->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'string']);
+
+    $this->assertSame([
+      [Reporter::UPDATED, 'Set component "field_subtitle" on the form display "entity_test.entity_test.default".'],
+      [Reporter::UPDATED, 'Set component "field_subtitle" on the view display "entity_test.entity_test.default".'],
+      [Reporter::CREATED, 'Created field "field_subtitle" on entity_test.entity_test.'],
+    ], $this->reportedMessages());
   }
 
   /**
@@ -188,7 +218,7 @@ class FieldHelperTest extends KernelTestBase {
    * Tests deleting a field storage and all its instances.
    */
   public function testDelete(): void {
-    $this->createField('field_subtitle');
+    $this->createFieldFixture('entity_test', 'entity_test', 'field_subtitle', 'boolean');
 
     $this->fieldHelper->delete('field_subtitle');
 
@@ -203,7 +233,7 @@ class FieldHelperTest extends KernelTestBase {
    * Tests that deleting a field purges all data across multiple batches.
    */
   public function testDeletePurgesAllFieldData(): void {
-    $this->createField('field_flag');
+    $this->createFieldFixture('entity_test', 'entity_test', 'field_flag', 'boolean');
 
     $storage = $this->container->get('entity_type.manager')->getStorage('entity_test');
     for ($i = 0; $i < 3; $i++) {
@@ -211,8 +241,8 @@ class FieldHelperTest extends KernelTestBase {
     }
 
     // A batch size of 1 makes the purge loop run multiple passes.
-    $this->fieldHelper->setBatchSize(1);
-    $this->fieldHelper->delete('field_flag');
+    $sandbox = [];
+    Helper::field($sandbox, 1)->delete('field_flag');
 
     $this->assertNull(FieldStorageConfig::loadByName('entity_test', 'field_flag'));
 
@@ -227,9 +257,44 @@ class FieldHelperTest extends KernelTestBase {
   public function testDeleteNonExistent(): void {
     $this->fieldHelper->delete('field_nonexistent');
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
-    $this->assertStringContainsString('field_nonexistent', (string) reset($messages));
+    $this->assertSame(['Field storage "field_nonexistent" not found - skipped.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests deleting a field name shared by several entity types.
+   *
+   * @dataProvider dataProviderDeleteAcrossEntityTypes
+   */
+  #[DataProvider('dataProviderDeleteAcrossEntityTypes')]
+  public function testDeleteAcrossEntityTypes(string $field_name, ?string $entity_type, array $expected_deleted): void {
+    $this->createFieldFixture('entity_test', 'entity_test', 'field_shared', 'boolean');
+    $this->createFieldFixture('user', 'user', 'field_shared', 'boolean');
+    $this->reporter()->reset();
+
+    $this->fieldHelper->delete($field_name, $entity_type);
+
+    $expected_messages = array_map(fn(string $id): array => [Reporter::DELETED, sprintf('Deleted field storage "%s" and purged data.', $id)], $expected_deleted);
+    $this->assertSame($expected_messages, $this->reportedMessages());
+
+    foreach (['entity_test', 'user'] as $type) {
+      $deleted = in_array($type . '.field_shared', $expected_deleted, TRUE);
+      $this->assertSame($deleted, FieldStorageConfig::loadByName($type, 'field_shared') === NULL, $type);
+      $this->assertSame($deleted, FieldConfig::loadByName($type, $type, 'field_shared') === NULL, $type);
+    }
+  }
+
+  /**
+   * Data provider for testDeleteAcrossEntityTypes().
+   *
+   * @return array<string, array{string, string|null, string[]}>
+   *   Field name, entity type and the storage IDs expected to be deleted.
+   */
+  public static function dataProviderDeleteAcrossEntityTypes(): array {
+    return [
+      'every entity type' => ['field_shared', NULL, ['entity_test.field_shared', 'user.field_shared']],
+      'entity type argument' => ['field_shared', 'entity_test', ['entity_test.field_shared']],
+      'storage ID' => ['user.field_shared', NULL, ['user.field_shared']],
+    ];
   }
 
   /**
@@ -238,8 +303,8 @@ class FieldHelperTest extends KernelTestBase {
   public function testDeleteInstance(): void {
     $this->createBundle('bundle2');
 
-    $this->createField('field_subtitle', 'entity_test');
-    $this->createField('field_subtitle', 'bundle2');
+    $this->createFieldFixture('entity_test', 'entity_test', 'field_subtitle', 'boolean');
+    $this->createFieldFixture('entity_test', 'bundle2', 'field_subtitle', 'boolean');
 
     $this->fieldHelper->deleteInstance('field_subtitle', 'entity_test', 'entity_test');
 
@@ -257,9 +322,7 @@ class FieldHelperTest extends KernelTestBase {
   public function testDeleteInstanceNonExistent(): void {
     $this->fieldHelper->deleteInstance('field_nonexistent', 'entity_test', 'entity_test');
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
-    $this->assertStringContainsString('field_nonexistent', (string) reset($messages));
+    $this->assertSame(['Field instance "field_nonexistent" not found on entity_test.entity_test - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -270,33 +333,6 @@ class FieldHelperTest extends KernelTestBase {
    */
   protected function createBundle(string $bundle): void {
     EntityTestHelper::createBundle($bundle);
-  }
-
-  /**
-   * Creates a field storage and field instance on the given bundle.
-   *
-   * @param string $field_name
-   *   The field machine name.
-   * @param string $bundle
-   *   The entity_test bundle.
-   */
-  protected function createField(string $field_name, string $bundle = 'entity_test'): void {
-    $field_storage = FieldStorageConfig::loadByName('entity_test', $field_name);
-
-    if ($field_storage === NULL) {
-      FieldStorageConfig::create([
-        'field_name' => $field_name,
-        'entity_type' => 'entity_test',
-        'type' => 'boolean',
-      ])->save();
-    }
-
-    FieldConfig::create([
-      'field_name' => $field_name,
-      'entity_type' => 'entity_test',
-      'bundle' => $bundle,
-      'label' => ucfirst(str_replace('_', ' ', $field_name)),
-    ])->save();
   }
 
   /**

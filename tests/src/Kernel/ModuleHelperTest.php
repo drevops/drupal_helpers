@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Update\UpdateHookRegistry;
 use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Module;
@@ -202,8 +203,8 @@ class ModuleHelperTest extends KernelTestBase {
    * @return \Drupal\Core\Extension\ModuleHandlerInterface
    *   The module handler service.
    */
-  protected function moduleHandler(): object {
-    return \Drupal::service('module_handler');
+  protected function moduleHandler(): ModuleHandlerInterface {
+    return \Drupal::moduleHandler();
   }
 
   /**
