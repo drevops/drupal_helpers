@@ -61,7 +61,7 @@ trait HelperUnitTestTrait {
 
     // Older cores pick the plural form in PluralTranslatableMarkup and do not
     // declare selectPluralForm() on the interface.
-    if (method_exists(TranslationInterface::class, 'selectPluralForm')) {
+    if ((new \ReflectionClass(TranslationInterface::class))->hasMethod('selectPluralForm')) {
       $this->translation->method('selectPluralForm')->willReturnCallback(fn($count, string $translation): string => explode(PoItem::DELIMITER, $translation)[(int) $count === 1 ? 0 : 1]);
     }
   }
