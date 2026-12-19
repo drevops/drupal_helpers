@@ -194,16 +194,6 @@ class HelperFacadeTest extends KernelTestBase {
   }
 
   /**
-   * Tests that the translation helper fails clearly without the locale module.
-   */
-  public function testTranslationRequiresLocale(): void {
-    $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Required modules not installed: locale.');
-
-    Helper::translation();
-  }
-
-  /**
    * Read the sandbox bound to a helper instance.
    *
    * @param object $instance

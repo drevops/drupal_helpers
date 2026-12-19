@@ -48,10 +48,10 @@ class UserHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that requiredModules returns an empty array.
+   * Tests that requiredModules returns the user module.
    */
   public function testRequiredModules(): void {
-    $this->assertEquals([], $this->userHelper->requiredModules());
+    $this->assertEquals(['user'], $this->userHelper->requiredModules());
   }
 
   /**

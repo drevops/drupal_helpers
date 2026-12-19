@@ -11,11 +11,20 @@ use Drupal\taxonomy\TermInterface;
 
 /**
  * Taxonomy term helpers for deploy hooks.
+ *
+ * Requires the core 'taxonomy' module.
  */
 class Term extends HelperBase {
 
   use TreeExportTrait;
   use TreeSyncTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['taxonomy'];
+  }
 
   /**
    * Create terms from a nested tree structure.

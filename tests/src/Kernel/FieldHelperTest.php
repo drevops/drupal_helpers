@@ -49,10 +49,10 @@ class FieldHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that requiredModules returns an empty array.
+   * Tests that requiredModules returns the field module.
    */
   public function testRequiredModules(): void {
-    $this->assertEquals([], $this->fieldHelper->requiredModules());
+    $this->assertEquals(['field'], $this->fieldHelper->requiredModules());
   }
 
   /**

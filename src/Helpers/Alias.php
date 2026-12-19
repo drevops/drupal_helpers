@@ -12,7 +12,7 @@ use Drupal\path_alias\PathAliasInterface;
 /**
  * URL alias helpers for deploy hooks.
  *
- * Manages core 'path_alias' entities; no contrib module is required.
+ * Requires the core 'path_alias' module.
  */
 class Alias extends HelperBase {
 
@@ -22,6 +22,13 @@ class Alias extends HelperBase {
    * Names of the alias CSV columns, in column order.
    */
   protected const CSV_COLUMNS = ['path', 'alias', 'language'];
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['path_alias'];
+  }
 
   /**
    * Create a URL alias.
