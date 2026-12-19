@@ -6,16 +6,13 @@ namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Entity;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -24,24 +21,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Entity::class)]
 class EntityHelperTest extends TestCase {
 
-  /**
-   * The entity type manager mock.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $entityTypeManager;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
+  use HelperUnitTestTrait;
 
   /**
    * The entity helper under test.
@@ -54,15 +34,9 @@ class EntityHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
+    $this->setUpHelperMocks();
     $this->entityHelper = new Entity($this->entityTypeManager, $this->reporter);
-
-    $translation = $this->createMock(TranslationInterface::class);
-    $translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
-    $this->entityHelper->setStringTranslation($translation);
+    $this->entityHelper->setStringTranslation($this->translation);
   }
 
   /**
@@ -140,6 +114,73 @@ class EntityHelperTest extends TestCase {
     $result = $this->entityHelper->batchSetField($query, 'field_status', 'archived');
 
     $this->assertStringContainsString('Processed 1 node entities', $result);
+  }
+
+  /**
+   * Tests that deleteAll() keeps the anonymous and administrator users.
+   *
+   * @dataProvider dataProviderDeleteAllConditions
+   */
+  #[DataProvider('dataProviderDeleteAllConditions')]
+  public function testDeleteAllConditions(string $entity_type, array $expected_conditions): void {
+    $entity = $this->createMock(EntityInterface::class);
+    $entity->expects($this->once())->method('delete');
+
+    $conditions = [];
+    $query = $this->createMock(QueryInterface::class);
+    $query->method('accessCheck')->willReturnSelf();
+    $query->method('getEntityTypeId')->willReturn($entity_type);
+    $query->method('condition')->willReturnCallback(function (string $field, mixed $value, ?string $operator = NULL) use (&$conditions, $query): QueryInterface {
+      $conditions[] = [$field, $value, $operator];
+
+      return $query;
+    });
+    $query->method('execute')->willReturn([5]);
+
+    $storage = $this->mockStorage($entity_type);
+    $storage->method('getQuery')->willReturn($query);
+    $storage->method('load')->with(5)->willReturn($entity);
+
+    $result = $this->entityHelper->deleteAll($entity_type);
+
+    $this->assertSame($expected_conditions, $conditions);
+    $this->assertSame(sprintf('Processed 1 %s entities.', $entity_type), $result);
+    $this->assertSame(1, $this->reporter->count(Reporter::DELETED));
+  }
+
+  /**
+   * Data provider for testDeleteAllConditions().
+   *
+   * @return array<string, array{string, array<int, array<int, mixed>>}>
+   *   Entity type and the conditions expected on its query.
+   */
+  public static function dataProviderDeleteAllConditions(): array {
+    return [
+      'user excludes uid 0 and 1' => ['user', [['uid', [0, 1], 'NOT IN']]],
+      'node has no conditions' => ['node', []],
+    ];
+  }
+
+  /**
+   * Tests that deleteAll() counts entities that no longer load as skipped.
+   */
+  public function testDeleteAllSkipsUnloadable(): void {
+    $entity = $this->createMock(EntityInterface::class);
+    $entity->expects($this->once())->method('delete');
+
+    $query = $this->createMock(QueryInterface::class);
+    $query->method('accessCheck')->willReturnSelf();
+    $query->method('getEntityTypeId')->willReturn('node');
+    $query->method('execute')->willReturn([1, 2]);
+
+    $storage = $this->mockStorage('node');
+    $storage->method('getQuery')->willReturn($query);
+    $storage->method('load')->willReturnMap([[1, $entity], [2, NULL]]);
+
+    $result = $this->entityHelper->deleteAll('node');
+
+    $this->assertSame('Processed 1 node entities, 1 skipped.', $result);
+    $this->assertSame([[Reporter::DELETED, 'Processed 1 node entities, 1 skipped.'], [Reporter::SKIPPED, 'Skipped 1 node entities.']], $this->reportedMessages());
   }
 
 }

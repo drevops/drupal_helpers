@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Unit;
 
-use Drupal\Core\Entity\EntityStorageInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Role;
-use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use Drupal\user\PermissionHandlerInterface;
 use Drupal\user\RoleInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -23,24 +18,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Role::class)]
 class RoleHelperTest extends TestCase {
 
-  /**
-   * The entity type manager mock.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $entityTypeManager;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
+  use HelperUnitTestTrait;
 
   /**
    * The permission handler mock.
@@ -50,25 +28,13 @@ class RoleHelperTest extends TestCase {
   protected MockObject $permissionHandler;
 
   /**
-   * The translation stub.
-   *
-   * @var \Drupal\Core\StringTranslation\TranslationInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $translation;
-
-  /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
 
-    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
+    $this->setUpHelperMocks();
     $this->permissionHandler = $this->createMock(PermissionHandlerInterface::class);
-
-    $this->translation = $this->createMock(TranslationInterface::class);
-    $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
   }
 
   /**
@@ -83,7 +49,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testCreateNew(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn(NULL);
     $storage->expects($this->once())->method('create')->with(['id' => 'editor', 'label' => 'Editor'])->willReturn($role);
     $role->expects($this->once())->method('save');
@@ -98,7 +64,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testCreateExisting(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $storage->expects($this->never())->method('create');
     $role->expects($this->never())->method('save');
@@ -113,7 +79,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testDelete(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $role->expects($this->once())->method('delete');
 
@@ -124,7 +90,7 @@ class RoleHelperTest extends TestCase {
    * Tests that deleting an absent role short-circuits.
    */
   public function testDeleteAbsent(): void {
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn(NULL);
     $this->messenger->expects($this->once())->method('addStatus');
 
@@ -136,7 +102,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testGrantPermissions(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $this->permissionHandler->method('getPermissions')->willReturn([
       'access administration pages' => [],
@@ -162,7 +128,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testGrantUnknownPermissionThrows(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $this->permissionHandler->method('getPermissions')->willReturn(['administer users' => []]);
     $role->expects($this->never())->method('grantPermission');
@@ -178,7 +144,7 @@ class RoleHelperTest extends TestCase {
    * Tests that granting to a missing role throws.
    */
   public function testGrantRoleNotFound(): void {
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn(NULL);
 
     $this->expectException(\InvalidArgumentException::class);
@@ -192,7 +158,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testGrantWithoutPermissionHandlerThrows(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $role->expects($this->never())->method('save');
 
@@ -207,7 +173,7 @@ class RoleHelperTest extends TestCase {
    */
   public function testRevokePermissions(): void {
     $role = $this->createMock(RoleInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn($role);
     $this->permissionHandler->expects($this->never())->method('getPermissions');
 
@@ -229,7 +195,7 @@ class RoleHelperTest extends TestCase {
    * Tests that revoking from a missing role throws.
    */
   public function testRevokeRoleNotFound(): void {
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('user_role');
     $storage->method('load')->willReturn(NULL);
 
     $this->expectException(\InvalidArgumentException::class);
@@ -256,19 +222,6 @@ class RoleHelperTest extends TestCase {
     $role->setStringTranslation($this->translation);
 
     return $role;
-  }
-
-  /**
-   * Wire the entity type manager to return a fresh user_role storage mock.
-   *
-   * @return \PHPUnit\Framework\MockObject\MockObject
-   *   The storage mock to configure per test.
-   */
-  protected function mockStorage(): MockObject {
-    $storage = $this->createMock(EntityStorageInterface::class);
-    $this->entityTypeManager->method('getStorage')->with('user_role')->willReturn($storage);
-
-    return $storage;
   }
 
 }

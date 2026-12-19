@@ -7,11 +7,8 @@ namespace Drupal\Tests\drupal_helpers\Unit;
 use Drupal\Core\Entity\Display\EntityFormDisplayInterface;
 use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Display;
-use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -22,24 +19,14 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Display::class)]
 class DisplayHelperTest extends TestCase {
 
+  use HelperUnitTestTrait;
+
   /**
    * The entity display repository mock.
    *
    * @var \Drupal\Core\Entity\EntityDisplayRepositoryInterface&\PHPUnit\Framework\MockObject\MockObject
    */
   protected MockObject $entityDisplayRepository;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
 
   /**
    * The Display helper under test.
@@ -52,15 +39,10 @@ class DisplayHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
+    $this->setUpHelperMocks();
     $this->entityDisplayRepository = $this->createMock(EntityDisplayRepositoryInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
-    $translation = $this->createMock(TranslationInterface::class);
-    $translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
-
     $this->displayHelper = new Display($this->entityDisplayRepository, $this->reporter);
-    $this->displayHelper->setStringTranslation($translation);
+    $this->displayHelper->setStringTranslation($this->translation);
   }
 
   /**

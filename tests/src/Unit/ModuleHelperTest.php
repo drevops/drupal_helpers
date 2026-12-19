@@ -13,14 +13,11 @@ use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Extension\MissingDependencyException;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleInstallerInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Routing\RouteBuilderInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\Update\UpdateHookRegistry;
 use Drupal\Core\Update\UpdateRegistry;
 use Drupal\drupal_helpers\Helpers\Module;
-use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -31,6 +28,8 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(Module::class)]
 class ModuleHelperTest extends TestCase {
+
+  use HelperUnitTestTrait;
 
   /**
    * The module installer mock.
@@ -89,18 +88,6 @@ class ModuleHelperTest extends TestCase {
   protected MockObject $routeBuilder;
 
   /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
-
-  /**
    * The immutable core.extension config mock.
    *
    * @var \Drupal\Core\Config\ImmutableConfig&\PHPUnit\Framework\MockObject\MockObject
@@ -108,18 +95,12 @@ class ModuleHelperTest extends TestCase {
   protected MockObject $immutableConfig;
 
   /**
-   * The translation stub.
-   *
-   * @var \Drupal\Core\StringTranslation\TranslationInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $translation;
-
-  /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
 
+    $this->setUpHelperMocks();
     $this->moduleInstaller = $this->createMock(ModuleInstallerInterface::class);
     $this->moduleExtensionList = $this->createMock(ModuleExtensionList::class);
     $this->moduleExtensionList->method('reset')->willReturnSelf();
@@ -129,14 +110,9 @@ class ModuleHelperTest extends TestCase {
     $this->updateHookRegistry = $this->createMock(UpdateHookRegistry::class);
     $this->postUpdateRegistry = $this->createMock(UpdateRegistry::class);
     $this->routeBuilder = $this->createMock(RouteBuilderInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
 
     $this->immutableConfig = $this->createMock(ImmutableConfig::class);
     $this->configFactory->method('get')->willReturn($this->immutableConfig);
-
-    $this->translation = $this->createMock(TranslationInterface::class);
-    $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
   }
 
   /**

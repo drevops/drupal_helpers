@@ -6,13 +6,11 @@ namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Config\Config as CoreConfig;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Config;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
+use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -24,6 +22,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Config::class)]
 class ConfigHelperTest extends TestCase {
 
+  use HelperUnitTestTrait;
+
   /**
    * The config factory mock.
    *
@@ -32,23 +32,11 @@ class ConfigHelperTest extends TestCase {
   protected MockObject $configFactory;
 
   /**
-   * The messenger mock.
+   * The module extension list mock.
    *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
+   * @var \Drupal\Core\Extension\ModuleExtensionList&\PHPUnit\Framework\MockObject\MockObject
    */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
-
-  /**
-   * The translation stub.
-   *
-   * @var \Drupal\Core\StringTranslation\TranslationInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $translation;
+  protected MockObject $moduleExtensionList;
 
   /**
    * {@inheritdoc}
@@ -56,12 +44,9 @@ class ConfigHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
+    $this->setUpHelperMocks();
     $this->configFactory = $this->createMock(ConfigFactoryInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
-    $this->translation = $this->createMock(TranslationInterface::class);
-    $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
+    $this->moduleExtensionList = $this->createMock(ModuleExtensionList::class);
   }
 
   /**
@@ -177,10 +162,75 @@ class ConfigHelperTest extends TestCase {
   }
 
   /**
+   * Tests that setting the front page reports a single message.
+   *
+   * @dataProvider dataProviderSetFrontPage
+   */
+  #[DataProvider('dataProviderSetFrontPage')]
+  public function testSetFrontPage(string $path, string $expected): void {
+    $editable = $this->createMock(CoreConfig::class);
+    $editable->expects($this->once())->method('set')->with('page.front', $expected)->willReturnSelf();
+    $editable->method('save')->willReturnSelf();
+    $this->configFactory->method('getEditable')->with('system.site')->willReturn($editable);
+
+    $this->messenger->expects($this->once())->method('addStatus');
+
+    $this->createConfig()->setFrontPage($path);
+
+    $this->assertSame([[Reporter::UPDATED, 'Set "page.front" in "system.site".']], $this->reportedMessages());
+  }
+
+  /**
+   * Data provider for testSetFrontPage().
+   *
+   * @return array<string, array{string, string}>
+   *   The path passed and the path stored.
+   */
+  public static function dataProviderSetFrontPage(): array {
+    return [
+      'leading slash' => ['/node/1', '/node/1'],
+      'no leading slash' => ['node/2', '/node/2'],
+    ];
+  }
+
+  /**
+   * Tests that importing a YAML file without a mapping fails without saving.
+   *
+   * @dataProvider dataProviderImportWithoutMapping
+   */
+  #[DataProvider('dataProviderImportWithoutMapping')]
+  public function testImportWithoutMapping(string $content): void {
+    vfsStream::setup('module', NULL, ['config' => ['install' => ['my.config.yml' => $content]]]);
+    $this->moduleExtensionList->method('getPath')->with('my_module')->willReturn(vfsStream::url('module'));
+    $this->configFactory->expects($this->never())->method('getEditable');
+
+    $this->messenger->expects($this->once())->method('addError');
+
+    $this->createConfig()->import('my_module', 'my.config');
+
+    $this->assertSame([[Reporter::FAILED, 'Config file "vfs://module/config/install/my.config.yml" does not contain a mapping.']], $this->reportedMessages());
+    $this->assertSame(1, $this->reporter->count(Reporter::FAILED));
+  }
+
+  /**
+   * Data provider for testImportWithoutMapping().
+   *
+   * @return array<string, array{string}>
+   *   YAML file content that does not parse to a mapping.
+   */
+  public static function dataProviderImportWithoutMapping(): array {
+    return [
+      'empty file' => [''],
+      'comment only' => ["# Nothing here.\n"],
+      'scalar' => ["just a string\n"],
+    ];
+  }
+
+  /**
    * Build a Config helper with the mocked dependencies.
    */
   protected function createConfig(): Config {
-    $config = new Config($this->configFactory, $this->createMock(StorageInterface::class), $this->createMock(ModuleExtensionList::class), $this->reporter);
+    $config = new Config($this->configFactory, $this->moduleExtensionList, $this->reporter);
     $config->setStringTranslation($this->translation);
 
     return $config;

@@ -5,16 +5,11 @@ declare(strict_types=1);
 namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Entity\ContentEntityInterface;
-use Drupal\Core\Entity\EntityStorageInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Redirect;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,31 +18,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Redirect::class)]
 class RedirectHelperTest extends TestCase {
 
-  /**
-   * The entity type manager mock.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $entityTypeManager;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
-
-  /**
-   * The translation stub.
-   *
-   * @var \Drupal\Core\StringTranslation\TranslationInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $translation;
+  use HelperUnitTestTrait;
 
   /**
    * {@inheritdoc}
@@ -55,12 +26,7 @@ class RedirectHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
-    $this->translation = $this->createMock(TranslationInterface::class);
-    $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
+    $this->setUpHelperMocks();
   }
 
   /**
@@ -68,7 +34,7 @@ class RedirectHelperTest extends TestCase {
    */
   public function testCreateNew(): void {
     $entity = $this->createMock(ContentEntityInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('redirect');
     $storage->method('loadByProperties')->willReturn([]);
     $storage->expects($this->once())->method('create')->with([
       'redirect_source' => ['path' => 'old-page'],
@@ -89,7 +55,7 @@ class RedirectHelperTest extends TestCase {
    */
   public function testCreateSkipExisting(): void {
     $existing = $this->createMock(ContentEntityInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('redirect');
     $storage->method('loadByProperties')->willReturn([$existing]);
     $storage->expects($this->never())->method('create');
     $this->messenger->expects($this->once())->method('addStatus');
@@ -104,7 +70,7 @@ class RedirectHelperTest extends TestCase {
    */
   public function testCreateWithLanguage(): void {
     $entity = $this->createMock(ContentEntityInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('redirect');
     $storage->expects($this->once())->method('loadByProperties')->with([
       'redirect_source__path' => 'old-page',
       'language' => 'fr',
@@ -128,7 +94,7 @@ class RedirectHelperTest extends TestCase {
   public function testCreateMultipleCountsOnlyCreated(): void {
     $existing = $this->createMock(ContentEntityInterface::class);
     $entity = $this->createMock(ContentEntityInterface::class);
-    $storage = $this->mockStorage();
+    $storage = $this->mockStorage('redirect');
     $storage->method('loadByProperties')->willReturnCallback(fn(array $properties): array => $properties['redirect_source__path'] === 'existing' ? [$existing] : []);
     $storage->expects($this->exactly(2))->method('create')->willReturn($entity);
     $entity->expects($this->exactly(2))->method('save');
@@ -140,6 +106,37 @@ class RedirectHelperTest extends TestCase {
     ]);
 
     $this->assertSame(2, $count);
+  }
+
+  /**
+   * Tests that createMultiple() passes each item's language to the redirect.
+   */
+  public function testCreateMultipleWithLanguage(): void {
+    $entity = $this->createMock(ContentEntityInterface::class);
+    $storage = $this->mockStorage('redirect');
+
+    $lookups = [];
+    $storage->method('loadByProperties')->willReturnCallback(function (array $properties) use (&$lookups): array {
+      $lookups[] = $properties;
+
+      return [];
+    });
+
+    $languages = [];
+    $storage->method('create')->willReturnCallback(function (array $values) use (&$languages, $entity): ContentEntityInterface {
+      $languages[] = $values['language'];
+
+      return $entity;
+    });
+
+    $count = $this->createRedirect()->createMultiple([
+      ['source' => 'vieux', 'target' => '/nouveau', 'langcode' => 'fr'],
+      ['source' => 'old', 'target' => '/new'],
+    ]);
+
+    $this->assertSame(2, $count);
+    $this->assertSame(['fr', 'und'], $languages);
+    $this->assertSame([['redirect_source__path' => 'vieux', 'language' => 'fr'], ['redirect_source__path' => 'old', 'language' => 'und']], $lookups);
   }
 
   /**
@@ -163,15 +160,15 @@ class RedirectHelperTest extends TestCase {
       'empty defaults to 301' => ['', 301],
       'moved permanently' => ['301', 301],
       'found' => ['302', 302],
+      'see other' => ['303', 303],
+      'temporary redirect' => ['307', 307],
       'permanent redirect' => ['308', 308],
-      'lower bound' => ['300', 300],
-      'upper bound' => ['399', 399],
       'surrounding whitespace' => ['  302  ', 302],
     ];
   }
 
   /**
-   * Tests status code parsing rejects non-3xx values.
+   * Tests status code parsing rejects values that are not redirect codes.
    *
    * @dataProvider dataProviderParseStatusCodeInvalid
    */
@@ -187,13 +184,17 @@ class RedirectHelperTest extends TestCase {
    * Data provider for testParseStatusCodeInvalid().
    *
    * @return array<string, array{string, string}>
-   *   Raw value that is not a valid 3xx status code and the expected message.
+   *   Raw value that is not a redirect status code and the expected message.
    */
   public static function dataProviderParseStatusCodeInvalid(): array {
     return [
       'letters' => ['abc', 'invalid status code "abc"'],
-      'not found' => ['404', 'status code "404" is out of the 3xx range'],
-      'ok' => ['200', 'status code "200" is out of the 3xx range'],
+      'not found' => ['404', 'status code "404" is not a redirect status code (301, 302, 303, 307, 308)'],
+      'ok' => ['200', 'status code "200" is not a redirect status code (301, 302, 303, 307, 308)'],
+      'multiple choices' => ['300', 'status code "300" is not a redirect status code (301, 302, 303, 307, 308)'],
+      'not modified' => ['304', 'status code "304" is not a redirect status code (301, 302, 303, 307, 308)'],
+      'use proxy' => ['305', 'status code "305" is not a redirect status code (301, 302, 303, 307, 308)'],
+      'upper 3xx' => ['399', 'status code "399" is not a redirect status code (301, 302, 303, 307, 308)'],
       'digit and letters' => ['2xx', 'invalid status code "2xx"'],
       'negative' => ['-1', 'invalid status code "-1"'],
     ];
@@ -262,11 +263,7 @@ class RedirectHelperTest extends TestCase {
    */
   public function testSummarizeCsvTally(): void {
     $redirect = $this->createRedirect();
-
-    $this->invokeOn($redirect, 'bumpTally', Reporter::CREATED);
-    $this->invokeOn($redirect, 'bumpTally', Reporter::CREATED);
-    $this->invokeOn($redirect, 'bumpTally', Reporter::UPDATED);
-    $this->invokeOn($redirect, 'bumpTally', Reporter::FAILED);
+    (new \ReflectionProperty($redirect, 'batchResults'))->setValue($redirect, [Reporter::CREATED => 2, Reporter::UPDATED => 1, Reporter::FAILED => 1, 'unknown' => 5]);
 
     $this->assertSame('Created 2, updated 1, failed 1.', $this->invokeOn($redirect, 'summarizeCsvTally'));
   }
@@ -286,19 +283,6 @@ class RedirectHelperTest extends TestCase {
     $redirect->setStringTranslation($this->translation);
 
     return $redirect;
-  }
-
-  /**
-   * Wire the entity type manager to return a fresh redirect storage mock.
-   *
-   * @return \PHPUnit\Framework\MockObject\MockObject
-   *   The storage mock to configure per test.
-   */
-  protected function mockStorage(): MockObject {
-    $storage = $this->createMock(EntityStorageInterface::class);
-    $this->entityTypeManager->method('getStorage')->with('redirect')->willReturn($storage);
-
-    return $storage;
   }
 
   /**
