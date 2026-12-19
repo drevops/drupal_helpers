@@ -45,7 +45,12 @@ class Menu extends HelperBase {
    * @param array $tree
    *   Nested array where keys are link titles and values are either path
    *   strings or arrays with 'path' and optional 'children', plus any
-   *   extra fields for the menu link entity.
+   *   extra fields for the menu link entity. Extra 'weight' and 'expanded'
+   *   values replace the ones derived from the tree.
+   *
+   * @throws \InvalidArgumentException
+   *   When a link sets 'title', 'link', 'menu_name' or 'parent' as an extra
+   *   field; the tree defines these.
    * @param string $mode
    *   Reconciliation mode, matching links by title within their parent:
    *   self::MODE_SAFE (default) creates missing links and leaves existing ones
@@ -102,6 +107,7 @@ class Menu extends HelperBase {
       $path = $leaf['path'] ?? '';
       $children = $leaf['children'] ?? [];
       unset($leaf['path'], $leaf['children']);
+      $this->assertNoStructuralFields((string) $title, $leaf);
 
       $uri = $this->pathToUri($path);
       $expanded = !empty($children);
@@ -112,13 +118,13 @@ class Menu extends HelperBase {
         $this->reconcileLink($link, $uri, $weight, $expanded, $leaf, $mode, $menu_name);
       }
       else {
-        $values = [
+        $values = $leaf + [
           'menu_name' => $menu_name,
           'title' => $title,
           'link' => ['uri' => $uri],
           'weight' => $weight,
           'expanded' => $expanded,
-        ] + $leaf;
+        ];
 
         if ($parent_id !== NULL) {
           $values['parent'] = $parent_id;
@@ -149,6 +155,25 @@ class Menu extends HelperBase {
   }
 
   /**
+   * Assert that a link's extra fields leave the tree-defined fields alone.
+   *
+   * @param string $title
+   *   The link title, for the error message.
+   * @param array $extra
+   *   Extra field values supplied for the link in the tree.
+   *
+   * @throws \InvalidArgumentException
+   *   When an extra field is one the tree defines.
+   */
+  protected function assertNoStructuralFields(string $title, array $extra): void {
+    $structural = array_intersect(['title', 'link', 'menu_name', 'parent'], array_keys($extra));
+
+    if ($structural !== []) {
+      throw new \InvalidArgumentException(sprintf('Menu link "%s" sets "%s"; the tree key, "path" and nesting define these fields.', $title, implode('", "', $structural)));
+    }
+  }
+
+  /**
    * Apply the reconciliation mode to an existing menu link.
    *
    * @param \Drupal\menu_link_content\MenuLinkContentInterface $link
@@ -176,11 +201,11 @@ class Menu extends HelperBase {
       return;
     }
 
-    $values = [
+    $values = $extra + [
       'link' => ['uri' => $uri],
       'weight' => $weight,
       'expanded' => $expanded,
-    ] + $extra;
+    ];
 
     foreach ($values as $field => $value) {
       $link->set($field, $value);
@@ -289,7 +314,7 @@ class Menu extends HelperBase {
 
     $tree = $this->buildMenuTree($children_by_parent, '');
 
-    return $format === self::FORMAT_ARRAY ? $tree : $this->renderTree($tree, $format);
+    return $this->formatTree($tree, $format);
   }
 
   /**
@@ -319,7 +344,8 @@ class Menu extends HelperBase {
         ]), severity: Reporter::SEVERITY_WARNING);
       }
 
-      $path = $this->uriToPath($link->get('link')->first()->get('uri')->getValue());
+      $item = $link->get('link')->first();
+      $path = $item === NULL ? '' : $this->uriToPath((string) $item->get('uri')->getValue());
       $children = $this->buildMenuTree($children_by_parent, 'menu_link_content:' . $link->uuid());
 
       $tree[$title] = $children !== [] ? ['path' => $path, 'children' => $children] : $path;

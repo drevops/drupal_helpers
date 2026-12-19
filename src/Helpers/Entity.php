@@ -154,6 +154,9 @@ class Entity extends HelperBase {
   /**
    * Delete all entities of a given type and optional bundle.
    *
+   * For users, the anonymous account (uid 0) and the administrator account
+   * (uid 1) are kept.
+   *
    * @code
    * Helper::entity()->deleteAll('node', 'article');
    *
@@ -172,7 +175,13 @@ class Entity extends HelperBase {
    *   Status message when finished, or NULL while in progress.
    */
   public function deleteAll(string $entity_type, ?string $bundle = NULL): ?string {
-    return $this->batchEntity($entity_type, $bundle, function ($entity): void {
+    $query = $this->buildEntityQuery($entity_type, $bundle, []);
+
+    if ($entity_type === 'user') {
+      $query->condition('uid', [0, 1], 'NOT IN');
+    }
+
+    return $this->batchEntityQuery($query, function ($entity): void {
       $entity->delete();
     }, status: Reporter::DELETED);
   }

@@ -49,6 +49,25 @@ abstract class HelperBase {
   }
 
   /**
+   * Count the items an operation records as created.
+   *
+   * A skipped item returns its existing entity like a created one, so the
+   * change in the reporter's created count is the reliable measure.
+   *
+   * @param callable $operation
+   *   The operation to run.
+   *
+   * @return int
+   *   Number of created operations the reporter recorded during the call.
+   */
+  protected function countCreated(callable $operation): int {
+    $before = $this->reporter->count(Reporter::CREATED);
+    $operation();
+
+    return $this->reporter->count(Reporter::CREATED) - $before;
+  }
+
+  /**
    * Assert that an entity type is available.
    *
    * Declares a dependency of a single method, where requiredModules() declares

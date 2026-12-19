@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Helpers;
 
-use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\locale\SourceString;
 use Drupal\locale\StringStorageInterface;
@@ -15,22 +15,14 @@ use Drupal\locale\TranslationString;
  *
  * Requires the core 'locale' module.
  */
-class Translation extends HelperBase {
+class Translation {
+
+  use StringTranslationTrait;
 
   public function __construct(
-    EntityTypeManagerInterface $entity_type_manager,
-    Reporter $reporter,
+    protected Reporter $reporter,
     protected ?StringStorageInterface $stringStorage = NULL,
-  ) {
-    parent::__construct($entity_type_manager, $reporter);
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function requiredModules(): array {
-    return ['locale'];
-  }
+  ) {}
 
   /**
    * Add or update the translation of a source string for a language.

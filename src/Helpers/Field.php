@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Helpers;
 
-use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\DeletedFieldsRepositoryInterface;
 use Drupal\Core\Field\FieldPurger;
@@ -17,11 +16,16 @@ use Drupal\field\FieldStorageConfigInterface;
  */
 class Field extends HelperBase {
 
+  /**
+   * Maximum number of purge batches a single delete runs.
+   */
+  protected int $purgeBatchLimit = 10000;
+
   public function __construct(
     EntityTypeManagerInterface $entity_type_manager,
     Reporter $reporter,
     protected DeletedFieldsRepositoryInterface $deletedFieldsRepository,
-    protected EntityDisplayRepositoryInterface $entityDisplayRepository,
+    protected Display $display,
     protected FieldPurger $fieldPurger,
   ) {
     parent::__construct($entity_type_manager, $reporter);
@@ -32,7 +36,8 @@ class Field extends HelperBase {
    *
    * The field type's default widget and formatter are applied to the default
    * form and view displays unless a 'widget' or 'formatter' setting overrides
-   * them. An instance that already exists is returned unchanged.
+   * them. An instance that already exists is returned unchanged when its type
+   * matches the 'type' setting.
    *
    * @code
    * Helper::field()->create('node', 'article', 'field_subtitle', [
@@ -58,7 +63,7 @@ class Field extends HelperBase {
    *
    * @throws \InvalidArgumentException
    *   When the 'type' setting is missing, or conflicts with an existing field
-   *   storage of a different type.
+   *   instance or storage of a different type.
    */
   public function create(string $entity_type, string $bundle, string $field_name, array $settings): FieldConfigInterface {
     if (!isset($settings['type'])) {
@@ -71,6 +76,10 @@ class Field extends HelperBase {
     $instance = $field_config_storage->load($entity_type . '.' . $bundle . '.' . $field_name);
 
     if ($instance instanceof FieldConfigInterface) {
+      if ($instance->getType() !== $settings['type']) {
+        throw new \InvalidArgumentException(sprintf('Field "%s" already exists on %s.%s with type "%s" and cannot be created as "%s".', $field_name, $entity_type, $bundle, $instance->getType(), $settings['type']));
+      }
+
       $this->reporter->skipped($this->t('Field "@field" already exists on @entity_type.@bundle - skipped.', [
         '@field' => $field_name,
         '@entity_type' => $entity_type,
@@ -137,42 +146,59 @@ class Field extends HelperBase {
   /**
    * Delete a field from all entity bundles and purge its data.
    *
+   * Without an entity type, the field storage is deleted on every entity type
+   * that has a field with this name.
+   *
    * @code
    * Helper::field()->delete('field_subtitle');
+   * // Only the storage on nodes:
+   * Helper::field()->delete('field_subtitle', 'node');
    * @endcode
    *
    * @param string $field_name
-   *   Machine name of the field.
+   *   Machine name of the field, or a storage ID such as
+   *   'node.field_subtitle'.
+   * @param string|null $entity_type
+   *   Entity type ID whose field storage to delete, or NULL for every entity
+   *   type.
    */
-  public function delete(string $field_name): void {
-    $field_storage_config_storage = $this->entityTypeManager->getStorage('field_storage_config');
-
-    /** @var \Drupal\field\FieldStorageConfigInterface|null $field_storage */
-    $field_storage = $field_storage_config_storage->load($field_name);
-
-    if ($field_storage === NULL) {
-      // A storage config ID is "entity_type.field_name", so load() finds
-      // nothing for a bare field name. Match the field name across entity
-      // types instead.
-      $storages = $field_storage_config_storage->loadByProperties(['field_name' => $field_name]);
-      if (empty($storages)) {
-        $this->reporter->skipped($this->t('Field storage "@field" not found - skipped.', [
-          '@field' => $field_name,
-        ]), severity: Reporter::SEVERITY_WARNING);
-
-        return;
-      }
-      $field_storage = reset($storages);
+  public function delete(string $field_name, ?string $entity_type = NULL): void {
+    // A storage config ID is "entity_type.field_name", and a field name cannot
+    // contain a dot.
+    if ($entity_type === NULL && str_contains($field_name, '.')) {
+      [$entity_type, $field_name] = explode('.', $field_name, 2);
     }
 
-    // Deleting the storage automatically cascades to all field instances
-    // via the config dependency system (ConfigEntityBase::preDelete).
-    $field_storage->delete();
+    $properties = ['field_name' => $field_name];
+
+    if ($entity_type !== NULL) {
+      $properties['entity_type'] = $entity_type;
+    }
+
+    /** @var \Drupal\field\FieldStorageConfigInterface[] $field_storages */
+    $field_storages = $this->entityTypeManager->getStorage('field_storage_config')->loadByProperties($properties);
+
+    if ($field_storages === []) {
+      $this->reporter->skipped($this->t('Field storage "@field" not found - skipped.', [
+        '@field' => $entity_type === NULL ? $field_name : $entity_type . '.' . $field_name,
+      ]), severity: Reporter::SEVERITY_WARNING);
+
+      return;
+    }
+
+    foreach ($field_storages as $field_storage) {
+      // Deleting the storage automatically cascades to all field instances
+      // via the config dependency system (ConfigEntityBase::preDelete).
+      $field_storage->delete();
+    }
+
     $this->purge();
 
-    $this->reporter->deleted($this->t('Deleted field storage "@field" and purged data.', [
-      '@field' => $field_name,
-    ]));
+    foreach ($field_storages as $field_storage) {
+      $this->reporter->deleted($this->t('Deleted field storage "@field" and purged data.', [
+        '@field' => $field_storage->id(),
+      ]));
+    }
   }
 
   /**
@@ -325,8 +351,8 @@ class Field extends HelperBase {
    *   component options to the form and view displays respectively.
    */
   protected function setDisplayDefaults(string $entity_type, string $bundle, string $field_name, array $settings): void {
-    $this->entityDisplayRepository->getFormDisplay($entity_type, $bundle)->setComponent($field_name, $settings['widget'] ?? [])->save();
-    $this->entityDisplayRepository->getViewDisplay($entity_type, $bundle)->setComponent($field_name, $settings['formatter'] ?? [])->save();
+    $this->display->setFormComponent($entity_type, $bundle, 'default', $field_name, $settings['widget'] ?? []);
+    $this->display->setViewComponent($entity_type, $bundle, 'default', $field_name, $settings['formatter'] ?? []);
   }
 
   /**
@@ -349,11 +375,23 @@ class Field extends HelperBase {
    *
    * Deleting a field storage or instance only marks its data for removal, and
    * 1 purge batch leaves records behind when a field holds more than 1 batch.
-   * The loop purges until the deleted-fields repository is empty.
+   * The loop purges until the deleted-fields repository is empty, or stops
+   * after $purgeBatchLimit batches and leaves the rest to the field cron purge.
    */
   protected function purge(): void {
+    $batches = 0;
+
     do {
+      if ($batches >= $this->purgeBatchLimit) {
+        $this->reporter->skipped($this->t('Stopped purging deleted field data after @count batches; cron purges the rest.', [
+          '@count' => $batches,
+        ]), severity: Reporter::SEVERITY_WARNING);
+
+        return;
+      }
+
       $this->fieldPurger->purgeBatch($this->batchSize);
+      $batches++;
     } while ($this->hasPendingPurge());
   }
 

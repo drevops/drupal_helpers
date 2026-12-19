@@ -32,11 +32,9 @@ class Redirect extends HelperBase {
   ];
 
   /**
-   * Per-status counts for a non-sandbox CSV run, keyed by status.
-   *
-   * @var array<string, int>
+   * HTTP status codes that tell a client to follow the 'Location' header.
    */
-  protected array $csvTally = [];
+  protected const REDIRECT_STATUS_CODES = [301, 302, 303, 307, 308];
 
   /**
    * {@inheritdoc}
@@ -61,8 +59,8 @@ class Redirect extends HelperBase {
    * @param int $status_code
    *   HTTP status code. Defaults to 301.
    * @param bool $skip_existing
-   *   If TRUE, skip creating if a redirect for this source already exists.
-   *   Defaults to TRUE.
+   *   If TRUE, skip creating if a redirect for this source and language
+   *   already exists. Defaults to TRUE.
    * @param string|null $langcode
    *   Language code the redirect applies to, or NULL for all languages.
    *
@@ -99,12 +97,14 @@ class Redirect extends HelperBase {
   /**
    * Create multiple redirects.
    *
-   * Sources that already have a redirect are skipped and not counted.
+   * Sources that already have a redirect in the same language are skipped and
+   * not counted.
    *
    * @code
    * Helper::redirect()->createMultiple([
    *   ['source' => 'old-page', 'target' => '/new-page'],
    *   ['source' => 'legacy', 'target' => 'https://example.com', 'status_code' => 302],
+   *   ['source' => 'vieux', 'target' => '/nouveau', 'langcode' => 'fr'],
    * ]);
    * @endcode
    *
@@ -113,20 +113,17 @@ class Redirect extends HelperBase {
    *   - 'source': Source path.
    *   - 'target': Target path.
    *   - 'status_code': (optional) HTTP status code. Defaults to 301.
+   *   - 'langcode': (optional) Language code. Defaults to all languages.
    *
    * @return int
    *   Number of created redirects.
    */
   public function createMultiple(array $redirects): int {
-    // create() records each new redirect as created, so the change in that
-    // count excludes skipped sources.
-    $before = $this->reporter->count(Reporter::CREATED);
-
-    foreach ($redirects as $redirect) {
-      $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301);
-    }
-
-    return $this->reporter->count(Reporter::CREATED) - $before;
+    return $this->countCreated(function () use ($redirects): void {
+      foreach ($redirects as $redirect) {
+        $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301, TRUE, $redirect['langcode'] ?? NULL);
+      }
+    });
   }
 
   /**
@@ -322,8 +319,8 @@ class Redirect extends HelperBase {
    * A handler that throws marks its row as failed, reported with its line
    * number, and the run continues.
    *
-   * Per-status counts accumulate in the sandbox, so a resumed batch reports the
-   * whole run and not only the last chunk.
+   * Per-status counts accumulate in the batch 'results', so a resumed batch
+   * reports the whole run and not only the last chunk.
    *
    * @param string $file_path
    *   Absolute path to the CSV file.
@@ -335,17 +332,9 @@ class Redirect extends HelperBase {
    *   Summary message when finished, or NULL while in progress (sandbox mode).
    */
   protected function batchCsv(string $file_path, callable $handler): ?string {
-    $rows = [];
+    $rows = $this->batchNeedsItems() ? $this->parseRows($file_path) : [];
 
-    if (!isset($this->sandbox['items'])) {
-      $rows = $this->parseRows($file_path);
-
-      if ($this->sandbox === NULL) {
-        $this->csvTally = [];
-      }
-    }
-
-    $process = function (array $row) use ($handler): void {
+    $process = function (array $row, array $context) use ($handler): void {
       try {
         $status = (string) $handler($row);
       }
@@ -357,7 +346,7 @@ class Redirect extends HelperBase {
         $status = Reporter::FAILED;
       }
 
-      $this->bumpTally($status);
+      $context['results'][$status] = ($context['results'][$status] ?? 0) + 1;
     };
 
     $result = $this->batch($rows, $process, 'redirects', status: NULL);
@@ -456,7 +445,7 @@ class Redirect extends HelperBase {
    *   The status code, defaulting to 301 when the column is empty.
    *
    * @throws \RuntimeException
-   *   If the value is not a 3xx redirect status code.
+   *   If the value is not one of the REDIRECT_STATUS_CODES.
    */
   protected function parseStatusCode(string $value): int {
     $value = trim($value);
@@ -471,8 +460,8 @@ class Redirect extends HelperBase {
 
     $code = (int) $value;
 
-    if ($code < 300 || $code > 399) {
-      throw new \RuntimeException(sprintf('status code "%s" is out of the 3xx range', $value));
+    if (!in_array($code, self::REDIRECT_STATUS_CODES, TRUE)) {
+      throw new \RuntimeException(sprintf('status code "%s" is not a redirect status code (%s)', $value, implode(', ', self::REDIRECT_STATUS_CODES)));
     }
 
     return $code;
@@ -677,39 +666,15 @@ class Redirect extends HelperBase {
   }
 
   /**
-   * Increment the current CSV run tally for a status.
-   *
-   * A batched run stores the tally in the sandbox, so it persists across
-   * resumed chunks. A non-batched run stores it on the helper instance.
-   *
-   * @param string $status
-   *   The status to increment (one of the SUMMARY_STATUSES).
-   */
-  protected function bumpTally(string $status): void {
-    $tally = $this->readTally();
-    $tally[$status] = ($tally[$status] ?? 0) + 1;
-
-    if ($this->sandbox === NULL) {
-      $this->csvTally = $tally;
-
-      return;
-    }
-
-    $this->sandbox['csv_tally'] = $tally;
-  }
-
-  /**
-   * Read the current CSV run tally, defaulting every known status to 0.
+   * Read the CSV run tally, defaulting every known status to 0.
    *
    * @return array<string, int>
    *   The per-status counts, keyed by status.
    */
   protected function readTally(): array {
-    $stored = $this->sandbox === NULL ? $this->csvTally : ($this->sandbox['csv_tally'] ?? []);
-
     $tally = [];
     foreach (self::SUMMARY_STATUSES as $status) {
-      $tally[$status] = is_array($stored) ? (int) ($stored[$status] ?? 0) : 0;
+      $tally[$status] = (int) ($this->batchResults[$status] ?? 0);
     }
 
     return $tally;

@@ -98,6 +98,16 @@ function my_module_deploy_003(array &$sandbox): ?string {
 }
 ```
 
+A deploy hook can make several batched calls. They run in order, and each call starts after the call before it finishes:
+
+```php
+function my_module_deploy_004(array &$sandbox): ?string {
+  Helper::entity($sandbox)->update('node', ['type' => 'article'], ['status' => 0]);
+  Helper::term($sandbox)->deleteAll('legacy_tags');
+  return Helper::report();
+}
+```
+
 ### Report what a run changed
 
 Every helper feeds a shared reporter. It tallies what a run created, updated, skipped, deleted or failed. It also logs each operation to the `drupal_helpers` logger channel and the messenger. Return the tally from a deploy hook with `Helper::report()`. It renders as 1 line in Drush and `update.php`, then resets for the next hook:
@@ -640,10 +650,12 @@ Helper::field()->attachToBundles('field_subtitle', 'node', ['page', 'landing']);
 </details>
 
 <details>
-  <summary>Delete a field from all entity bundles and purge its data.<br/><code>delete(string $field_name): void</code></summary>
+  <summary>Delete a field from all entity bundles and purge its data.<br/><code>delete(string $field_name, ?string $entity_type = NULL): void</code></summary>
 
 ```php
 Helper::field()->delete('field_subtitle');
+// Only the storage on nodes:
+Helper::field()->delete('field_subtitle', 'node');
 ```
 
 </details>
@@ -786,6 +798,7 @@ Helper::redirect()->create('vieux', '/nouveau', 301, TRUE, 'fr');
 Helper::redirect()->createMultiple([
   ['source' => 'old-page', 'target' => '/new-page'],
   ['source' => 'legacy', 'target' => 'https://example.com', 'status_code' => 302],
+  ['source' => 'vieux', 'target' => '/nouveau', 'langcode' => 'fr'],
 ]);
 ```
 
@@ -987,7 +1000,7 @@ Helper::translation()->set('fr', 'May', 'Mai', 'Long month name');
 >  User helpers for deploy hooks.
 
 <details>
-  <summary>Create a user account.<br/><code>create(string $email, array $roles = [], array $fields = []): UserInterface</code></summary>
+  <summary>Create a user account.<br/><code>create(string $email, array $roles = [], array $fields = [], bool $skip_existing = TRUE): UserInterface</code></summary>
 
 ```php
 Helper::user()->create('admin@example.com', ['administrator']);

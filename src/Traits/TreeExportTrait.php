@@ -7,7 +7,7 @@ namespace Drupal\drupal_helpers\Traits;
 use Drupal\Component\Serialization\Yaml;
 
 /**
- * Render exported tree structures as ready-to-paste PHP or YAML.
+ * Format exported tree structures as an array, or as ready-to-paste PHP or YAML.
  */
 trait TreeExportTrait {
 
@@ -27,21 +27,22 @@ trait TreeExportTrait {
   public const FORMAT_YAML = 'yaml';
 
   /**
-   * Render a nested tree array in the requested format.
+   * Format a nested tree array in the requested format.
    *
    * @param array $tree
    *   Nested tree array.
    * @param string $format
-   *   One of self::FORMAT_PHP or self::FORMAT_YAML.
+   *   One of self::FORMAT_ARRAY, self::FORMAT_PHP or self::FORMAT_YAML.
    *
-   * @return string
-   *   The rendered tree.
+   * @return array|string
+   *   The tree unchanged for self::FORMAT_ARRAY, otherwise the rendered tree.
    *
    * @throws \InvalidArgumentException
    *   When the format is not supported.
    */
-  protected function renderTree(array $tree, string $format): string {
+  protected function formatTree(array $tree, string $format): array|string {
     return match ($format) {
+      self::FORMAT_ARRAY => $tree,
       self::FORMAT_PHP => $this->renderPhp($tree),
       self::FORMAT_YAML => Yaml::encode($tree),
       default => throw new \InvalidArgumentException(sprintf('Unsupported export format "%s".', $format)),
@@ -57,7 +58,9 @@ trait TreeExportTrait {
    *   Internal parameter for recursion. Current nesting depth.
    *
    * @return string
-   *   PHP array literal with 2-space indentation and trailing commas.
+   *   PHP array literal with 2-space indentation and trailing commas. A key is
+   *   written only when PHP would not assign the same key to an unkeyed value,
+   *   so the literal evaluates to the same array.
    */
   protected function renderPhp(array $tree, int $depth = 0): string {
     if ($tree === []) {
@@ -66,9 +69,15 @@ trait TreeExportTrait {
 
     $indent = str_repeat('  ', $depth + 1);
     $lines = [];
+    $next_index = 0;
 
     foreach ($tree as $key => $value) {
-      $rendered_key = is_string($key) ? var_export($key, TRUE) . ' => ' : '';
+      $rendered_key = $key === $next_index ? '' : var_export($key, TRUE) . ' => ';
+
+      if (is_int($key)) {
+        $next_index = max($next_index, $key + 1);
+      }
+
       $rendered_value = is_array($value) ? $this->renderPhp($value, $depth + 1) : var_export($value, TRUE);
       $lines[] = $indent . $rendered_key . $rendered_value . ',';
     }

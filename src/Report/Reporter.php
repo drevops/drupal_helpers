@@ -143,17 +143,17 @@ class Reporter {
    * @param string|\Stringable $message
    *   Message describing the operation.
    * @param int $count
-   *   Number of operations this record represents.
+   *   Number of operations this record represents. A count below 1 surfaces
+   *   the message without counting it.
    * @param string|null $severity
    *   Message severity, or NULL to derive it from the status (failures warn,
    *   everything else is a status message).
    */
   public function record(string $status, string|\Stringable $message, int $count = 1, ?string $severity = NULL): void {
-    if ($count < 1) {
-      return;
+    if ($count > 0) {
+      $this->counts[$status] = ($this->counts[$status] ?? 0) + $count;
     }
 
-    $this->counts[$status] = ($this->counts[$status] ?? 0) + $count;
     $this->messages[] = ['status' => $status, 'message' => (string) $message];
 
     $severity ??= $status === self::FAILED ? self::SEVERITY_WARNING : self::SEVERITY_STATUS;

@@ -33,9 +33,8 @@ class Alias extends HelperBase {
    * @param string|null $langcode
    *   Language code. Defaults to language-neutral when NULL.
    * @param bool $skip_existing
-   *   If TRUE, skip creating when an alias for this system path already exists,
-   *   or when the alias string is already in use for the given language.
-   *   Defaults to TRUE.
+   *   If TRUE, skip creating when the language already has an alias for this
+   *   system path, or already uses the alias string. Defaults to TRUE.
    *
    * @return \Drupal\path_alias\PathAliasInterface|null
    *   Created alias entity, or the existing one when skipped.
@@ -98,20 +97,14 @@ class Alias extends HelperBase {
    *   - 'langcode': (optional) Language code.
    *
    * @return int
-   *   Number of processed aliases.
+   *   Number of created aliases. Skipped aliases are not counted.
    */
   public function createMultiple(array $aliases): int {
-    $count = 0;
-
-    foreach ($aliases as $alias) {
-      $result = $this->create($alias['path'], $alias['alias'], $alias['langcode'] ?? NULL);
-
-      if ($result instanceof PathAliasInterface) {
-        $count++;
+    return $this->countCreated(function () use ($aliases): void {
+      foreach ($aliases as $alias) {
+        $this->create($alias['path'], $alias['alias'], $alias['langcode'] ?? NULL);
       }
-    }
-
-    return $count;
+    });
   }
 
   /**
@@ -319,7 +312,7 @@ class Alias extends HelperBase {
   public function importFromCsv(string $file_path): ?string {
     $rows = [];
 
-    if (!isset($this->sandbox['items'])) {
+    if ($this->batchNeedsItems()) {
       foreach ($this->readCsvRows($file_path) as $columns) {
         $langcode = isset($columns[2]) ? trim($columns[2]) : '';
 

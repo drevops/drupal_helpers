@@ -39,16 +39,32 @@ class User extends HelperBase {
    *   Array of role machine names.
    * @param array $fields
    *   Additional field values to set on the user entity.
+   * @param bool $skip_existing
+   *   If TRUE, skip creating when an account with the same username or email
+   *   already exists. Defaults to TRUE.
    *
    * @return \Drupal\user\UserInterface
-   *   Created user entity.
+   *   Created user entity, or the existing one when skipped.
    */
-  public function create(string $email, array $roles = [], array $fields = []): UserInterface {
+  public function create(string $email, array $roles = [], array $fields = [], bool $skip_existing = TRUE): UserInterface {
     $storage = $this->entityTypeManager->getStorage('user');
+    $name = $fields['name'] ?? $email;
+
+    if ($skip_existing) {
+      $existing = $this->findUser($name) ?? $this->findUser($email);
+
+      if ($existing instanceof UserInterface) {
+        $this->reporter->skipped($this->t('User "@name" already exists - skipped.', [
+          '@name' => $name,
+        ]));
+
+        return $existing;
+      }
+    }
 
     $values = [
       'mail' => $email,
-      'name' => $fields['name'] ?? $email,
+      'name' => $name,
       'pass' => $fields['pass'] ?? $this->passwordGenerator->generate(),
       'status' => $fields['status'] ?? 1,
     ] + $fields;
@@ -90,7 +106,7 @@ class User extends HelperBase {
    *   Additional field values for all users.
    *
    * @return \Drupal\user\UserInterface[]
-   *   Array of created user entities.
+   *   Array of created user entities, or existing ones where skipped.
    */
   public function createMultiple(array $emails, array $roles = [], array $fields = []): array {
     $users = [];
