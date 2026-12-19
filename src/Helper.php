@@ -23,9 +23,6 @@ use Drupal\drupal_helpers\Report\Reporter;
 /**
  * Static facade for drupal_helpers services.
  *
- * Provides convenient access to helper services from deploy hooks without
- * needing to know service names.
- *
  * @code
  * // Simple - no sandbox:
  * Helper::term()->createTree('topics', ['Term 1', 'Term 2']);

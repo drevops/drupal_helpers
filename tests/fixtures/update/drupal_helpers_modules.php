@@ -3,9 +3,6 @@
 /**
  * @file
  * Enables the drupal_helpers modules in the pre-update database state.
- *
- * The update path then exercises the Module helper from a post-update hook,
- * uninstalling a code-present module the way a deploy hook would.
  */
 
 declare(strict_types=1);
@@ -22,7 +19,6 @@ foreach (['drupal_helpers', 'drupal_helpers_update_test', 'drupal_helpers_test']
     ->execute();
 }
 
-// Enable those modules in core.extension.
 $data = $connection->select('config', 'c')
   ->fields('c', ['data'])
   ->condition('collection', '')

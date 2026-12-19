@@ -76,10 +76,6 @@ class DocsTest extends TestCase {
     rmdir($dir);
   }
 
-  // =========================================================================
-  // parse_class_description()
-  // =========================================================================
-
   /**
    * @dataProvider dataProviderParseClassDescription
    */
@@ -217,10 +213,6 @@ EOD,
       ],
     ];
   }
-
-  // =========================================================================
-  // parse_method_docblock()
-  // =========================================================================
 
   /**
    * @dataProvider dataProviderParseMethodDocblock
@@ -408,10 +400,6 @@ EOD,
     ];
   }
 
-  // =========================================================================
-  // build_signature()
-  // =========================================================================
-
   /**
    * @dataProvider dataProviderBuildSignature
    */
@@ -495,10 +483,6 @@ EOD,
     ];
   }
 
-  // =========================================================================
-  // dedent_code()
-  // =========================================================================
-
   /**
    * @dataProvider dataProviderDedentCode
    */
@@ -566,10 +550,6 @@ EOD,
       ],
     ];
   }
-
-  // =========================================================================
-  // replace_content()
-  // =========================================================================
 
   /**
    * @dataProvider dataProviderReplaceContent
@@ -658,10 +638,6 @@ EOD,
       ],
     ];
   }
-
-  // =========================================================================
-  // parse_methods()
-  // =========================================================================
 
   /**
    * @dataProvider dataProviderParseMethods
@@ -960,10 +936,6 @@ EOD,
     ];
   }
 
-  // =========================================================================
-  // render_info()
-  // =========================================================================
-
   /**
    * @dataProvider dataProviderRenderInfo
    */
@@ -1131,10 +1103,6 @@ EOD,
       ],
     ];
   }
-
-  // =========================================================================
-  // extract_class_info()
-  // =========================================================================
 
   /**
    * @dataProvider dataProviderExtractClassInfo
@@ -1342,10 +1310,6 @@ EOD,
     ];
   }
 
-  // =========================================================================
-  // extract_class_info() - nonexistent file.
-  // =========================================================================
-
   // phpcs:ignore DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName
   public function testExtractClassInfoNonexistentFile(): void {
     $actual = @extract_class_info(
@@ -1358,10 +1322,6 @@ EOD,
     $this->assertNull($actual);
   }
 
-  // =========================================================================
-  // extract_info()
-  // =========================================================================
-
   /**
    * @dataProvider dataProviderExtractInfo
    */
@@ -1370,7 +1330,7 @@ EOD,
     $helpers_dir = static::$tmp . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'Helpers';
     mkdir($helpers_dir, 0777, TRUE);
 
-    // Always create HelperBase (it gets skipped).
+    // extract_info() skips HelperBase, so every case creates it.
     file_put_contents($helpers_dir . DIRECTORY_SEPARATOR . 'HelperBase.php', "<?php\nclass HelperBase {}\n");
 
     foreach ($fixture_files as $filename => $content) {

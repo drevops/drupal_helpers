@@ -97,7 +97,7 @@ class PathUriTraitTest extends TestCase {
   }
 
   /**
-   * Tests that a URI survives conversion to a path and back.
+   * Tests that converting a URI to a path and back returns the same URI.
    *
    * @dataProvider dataProviderRoundTrip
    */

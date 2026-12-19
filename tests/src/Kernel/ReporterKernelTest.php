@@ -44,7 +44,7 @@ class ReporterKernelTest extends KernelTestBase {
   }
 
   /**
-   * Tests that operations across different helpers accumulate into one summary.
+   * Tests that operations across different helpers accumulate into 1 summary.
    */
   public function testCrossHelperAccumulation(): void {
     Helper::term()->createTree('tags', ['A']);

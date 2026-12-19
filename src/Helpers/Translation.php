@@ -95,7 +95,7 @@ class Translation extends HelperBase {
   }
 
   /**
-   * Return the locale string storage, or fail clearly when it is unavailable.
+   * Return the locale string storage, or throw when it is unavailable.
    *
    * @return \Drupal\locale\StringStorageInterface
    *   The locale string storage.

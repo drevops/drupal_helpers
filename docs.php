@@ -82,7 +82,6 @@ function extract_info(string $base_path): array {
   $files = scandir($helpers_path) ?: [];
   sort($files);
 
-  // Classes to skip - base classes and abstract classes.
   $skip = ['HelperBase'];
   // Methods inherited from base classes that should not be documented.
   $skip_methods = [
@@ -274,7 +273,6 @@ function build_signature(string $method_name, string $raw_params, string $return
  *   is just {@inheritdoc}.
  */
 function parse_method_docblock(string $docblock): ?array {
-  // Skip {@inheritdoc} only docblocks.
   if (preg_match('/\{@inheritdoc\}/', $docblock) && !preg_match('/@code/', $docblock)) {
     return NULL;
   }
@@ -339,7 +337,6 @@ function parse_method_docblock(string $docblock): ?array {
 function dedent_code(string $code): string {
   $lines = explode(PHP_EOL, $code);
 
-  // Find minimum indentation of non-empty lines.
   $min_indent = PHP_INT_MAX;
   foreach ($lines as $line) {
     if (trim($line) !== '') {

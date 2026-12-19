@@ -154,7 +154,6 @@ class ConfigHelperTest extends TestCase {
     $result = $this->createConfig()->set('config', 'key', '__value__', '__expected__');
 
     $this->assertStringContainsString($needle, $result);
-    // The summary must stay single-line regardless of the value's content.
     $this->assertStringNotContainsString("\n", $result);
   }
 

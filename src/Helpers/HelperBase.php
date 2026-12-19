@@ -51,9 +51,9 @@ abstract class HelperBase {
   /**
    * Assert that an entity type is available.
    *
-   * Lets a single method declare a dependency narrower than the whole service
-   * (see requiredModules()): an entity type is defined only while its providing
-   * module is installed.
+   * Declares a dependency of a single method, where requiredModules() declares
+   * one for the whole service. An entity type is defined only while its
+   * providing module is installed.
    *
    * @param string $entity_type_id
    *   Entity type ID to require (e.g., 'block_content').

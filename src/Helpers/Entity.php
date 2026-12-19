@@ -180,9 +180,9 @@ class Entity extends HelperBase {
   /**
    * Process entities matching an entity query with optional sandbox batching.
    *
-   * The query is executed once and each matched entity is loaded and passed to
-   * the callback. Access checking is disabled on the query so it behaves
-   * predictably in deploy hooks, where there is no current user.
+   * The query runs once, and each matched entity is loaded and passed to the
+   * callback. Access checking is disabled on the query because deploy hooks run
+   * without a current user.
    *
    * @code
    * // Migrate a value on every legacy article, tolerating per-item failures:
@@ -219,9 +219,6 @@ class Entity extends HelperBase {
 
   /**
    * Set a field value on every entity matching an entity query.
-   *
-   * A convenience around batchQuery() that assigns the same value to a field on
-   * each matched entity and saves it, without writing a callback.
    *
    * @code
    * // Archive every article:

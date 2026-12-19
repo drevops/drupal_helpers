@@ -100,7 +100,7 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
-   * Tests that the language flows into the lookup and the created entity.
+   * Tests that the language is passed to the lookup and the created entity.
    */
   public function testCreateWithLanguage(): void {
     $entity = $this->createMock(ContentEntityInterface::class);

@@ -210,7 +210,7 @@ class FieldHelperTest extends KernelTestBase {
       $storage->create(['name' => 'entity_' . $i, 'field_flag' => TRUE])->save();
     }
 
-    // Force a batch size of one so the purge loop runs multiple passes.
+    // A batch size of 1 makes the purge loop run multiple passes.
     $this->fieldHelper->setBatchSize(1);
     $this->fieldHelper->delete('field_flag');
 

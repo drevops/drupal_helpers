@@ -123,8 +123,8 @@ class Term extends HelperBase {
           '@vocabulary' => $vocabulary,
         ]));
 
-        // A name repeated under the same parent within the input reuses the
-        // term just created rather than duplicating it.
+        // Index the new term, so a name repeated under the same parent in the
+        // input matches it instead of creating a duplicate.
         $existing[$parent_tid][$name] = $term;
       }
 
@@ -180,8 +180,8 @@ class Term extends HelperBase {
    *   Vocabulary machine name.
    *
    * @return array<int, array<string, \Drupal\taxonomy\TermInterface>>
-   *   Terms indexed as [parent term ID][name] => term. When several terms share
-   *   a name under the same parent, the first loaded wins.
+   *   Terms indexed as [parent term ID][name] => term. When several terms
+   *   share a name under the same parent, the index holds the first loaded.
    */
   protected function indexTermsByParent(string $vocabulary): array {
     $storage = $this->entityTypeManager->getStorage('taxonomy_term');
@@ -325,7 +325,7 @@ class Term extends HelperBase {
   }
 
   /**
-   * Compare two terms by weight, then by name.
+   * Compare 2 terms by weight, then by name.
    *
    * @param \Drupal\taxonomy\TermInterface $a
    *   First term.

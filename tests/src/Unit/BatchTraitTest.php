@@ -138,18 +138,15 @@ class BatchTraitTest extends TestCase {
       $processed[] = $item;
     };
 
-    // First call: items 1-50.
     $result = $this->helper->batch($items, $callback, 'records');
     $this->assertNull($result);
     $this->assertCount(50, $processed);
 
-    // Second call: items 51-100.
     $result = $this->helper->batch($items, $callback, 'records');
     $this->assertNull($result);
     /** @phpstan-ignore method.impossibleType */
     $this->assertCount(100, $processed);
 
-    // Third call: items 101-120 (final).
     $this->messenger->expects($this->once())->method('addStatus');
     $result = $this->helper->batch($items, $callback, 'records');
     $this->assertNotNull($result);
@@ -175,15 +172,12 @@ class BatchTraitTest extends TestCase {
     $callback = function (): void {
     };
 
-    // First batch: 50/120.
     $this->helper->batch($items, $callback, 'items');
     $this->assertEqualsWithDelta(50 / 120, $sandbox['#finished'], 0.001);
 
-    // Second batch: 100/120.
     $this->helper->batch($items, $callback, 'items');
     $this->assertEqualsWithDelta(100 / 120, $sandbox['#finished'], 0.001);
 
-    // Third batch: 120/120 = 1.0.
     $this->helper->batch($items, $callback, 'items');
     $this->assertEqualsWithDelta(1.0, $sandbox['#finished'], 0.001);
   }
@@ -346,7 +340,6 @@ class BatchTraitTest extends TestCase {
     $result = $this->helper->batchEntity('node', NULL, $callback);
 
     $this->assertNotNull($result);
-    // Only entity1 should be processed; entities 2 and 3 are NULL.
     $this->assertCount(1, $processed_entities);
     $this->assertSame($entity1, $processed_entities[0]);
   }

@@ -358,7 +358,6 @@ class MenuHelperTest extends KernelTestBase {
     $exported = $this->menuHelper->exportTree('main');
     $this->assertIsArray($exported);
 
-    // Wipe the menu and rebuild it from the exported structure.
     $this->menuHelper->deleteTree('main');
     $this->menuHelper->createTree('main', $exported);
 

@@ -172,10 +172,8 @@ class ConfigHelperTest extends KernelTestBase {
 
     $result = $this->configHelper->set('system.site', 'name', 'Updated', 'Expected');
 
-    // The change is not applied.
     $this->assertEquals('Actual', $this->config('system.site')->get('name'));
 
-    // A warning is surfaced that reports the difference.
     $warnings = $this->container->get('messenger')->messagesByType('warning');
     $this->assertNotEmpty($warnings);
     $warning = (string) reset($warnings);
