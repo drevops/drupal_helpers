@@ -268,9 +268,12 @@ class RedirectHelperTest extends KernelTestBase {
    * Tests exporting to an unwritable location throws an exception.
    */
   public function testExportToCsvUnwritable(): void {
-    $this->expectException(\RuntimeException::class);
+    $file_path = '/nonexistent-directory-' . uniqid() . '/redirects.csv';
 
-    $this->redirectHelper->exportToCsv('/nonexistent-directory-' . uniqid() . '/redirects.csv');
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot write CSV file: ' . $file_path);
+
+    $this->redirectHelper->exportToCsv($file_path);
   }
 
   /**
@@ -464,6 +467,7 @@ class RedirectHelperTest extends KernelTestBase {
    */
   public function testImportFromCsvMissingFile(): void {
     $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
 
     $this->redirectHelper->importFromCsv('/nonexistent/path/to/file.csv');
   }

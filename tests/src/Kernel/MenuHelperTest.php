@@ -260,6 +260,7 @@ class MenuHelperTest extends KernelTestBase {
    */
   public function testCreateTreeInvalidModeThrows(): void {
     $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Unsupported tree sync mode "bogus"');
 
     $this->menuHelper->createTree('main', ['Home' => '/'], 'bogus');
   }

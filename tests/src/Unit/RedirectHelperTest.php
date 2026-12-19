@@ -176,8 +176,9 @@ class RedirectHelperTest extends TestCase {
    * @dataProvider dataProviderParseStatusCodeInvalid
    */
   #[DataProvider('dataProviderParseStatusCodeInvalid')]
-  public function testParseStatusCodeInvalid(string $value): void {
+  public function testParseStatusCodeInvalid(string $value, string $message): void {
     $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage($message);
 
     $this->invoke('parseStatusCode', $value);
   }
@@ -185,16 +186,16 @@ class RedirectHelperTest extends TestCase {
   /**
    * Data provider for testParseStatusCodeInvalid().
    *
-   * @return array<string, array{string}>
-   *   Raw values that are not valid 3xx status codes.
+   * @return array<string, array{string, string}>
+   *   Raw value that is not a valid 3xx status code and the expected message.
    */
   public static function dataProviderParseStatusCodeInvalid(): array {
     return [
-      'letters' => ['abc'],
-      'not found' => ['404'],
-      'ok' => ['200'],
-      'digit and letters' => ['2xx'],
-      'negative' => ['-1'],
+      'letters' => ['abc', 'invalid status code "abc"'],
+      'not found' => ['404', 'status code "404" is out of the 3xx range'],
+      'ok' => ['200', 'status code "200" is out of the 3xx range'],
+      'digit and letters' => ['2xx', 'invalid status code "2xx"'],
+      'negative' => ['-1', 'invalid status code "-1"'],
     ];
   }
 

@@ -272,6 +272,7 @@ class TermHelperTest extends KernelTestBase {
    */
   public function testCreateTreeInvalidModeThrows(): void {
     $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Unsupported tree sync mode "bogus"');
 
     $this->termHelper->createTree('tags', ['News'], 'bogus');
   }

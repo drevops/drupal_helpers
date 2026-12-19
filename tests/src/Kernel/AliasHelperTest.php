@@ -315,6 +315,7 @@ class AliasHelperTest extends KernelTestBase {
    */
   public function testImportFromCsvMissingFile(): void {
     $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
 
     $this->aliasHelper->importFromCsv('/nonexistent/path/to/file.csv');
   }
