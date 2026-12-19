@@ -194,7 +194,7 @@ class ConfigHelperTest extends TestCase {
   }
 
   /**
-   * Tests that importing a YAML file without a mapping fails without saving.
+   * Tests that importing a YAML file without a mapping throws without saving.
    *
    * @dataProvider dataProviderImportWithoutMapping
    */
@@ -204,12 +204,29 @@ class ConfigHelperTest extends TestCase {
     $this->moduleExtensionList->method('getPath')->with('my_module')->willReturn(vfsStream::url('module'));
     $this->configFactory->expects($this->never())->method('getEditable');
 
-    $this->messenger->expects($this->once())->method('addError');
+    try {
+      $this->createConfig()->import('my_module', 'my.config');
+      $this->fail('Expected a RuntimeException for a file without a mapping.');
+    }
+    catch (\RuntimeException $exception) {
+      $this->assertSame('Config file "vfs://module/config/install/my.config.yml" does not contain a mapping.', $exception->getMessage());
+    }
+
+    $this->assertSame([], $this->reportedMessages());
+  }
+
+  /**
+   * Tests that importing a missing YAML file throws without saving.
+   */
+  public function testImportMissingFile(): void {
+    vfsStream::setup('module', NULL, ['config' => ['install' => []]]);
+    $this->moduleExtensionList->method('getPath')->with('my_module')->willReturn(vfsStream::url('module'));
+    $this->configFactory->expects($this->never())->method('getEditable');
+
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Config file "vfs://module/config/install/my.config.yml" not found.');
 
     $this->createConfig()->import('my_module', 'my.config');
-
-    $this->assertSame([[Reporter::FAILED, 'Config file "vfs://module/config/install/my.config.yml" does not contain a mapping.']], $this->reportedMessages());
-    $this->assertSame(1, $this->reporter->count(Reporter::FAILED));
   }
 
   /**

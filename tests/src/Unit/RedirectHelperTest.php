@@ -198,7 +198,7 @@ class RedirectHelperTest extends TestCase {
    */
   #[DataProvider('dataProviderParseStatusCodeInvalid')]
   public function testParseStatusCodeInvalid(string $value, string $message): void {
-    $this->expectException(\RuntimeException::class);
+    $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage($message);
 
     $this->invoke('parseStatusCode', $value);
@@ -212,15 +212,15 @@ class RedirectHelperTest extends TestCase {
    */
   public static function dataProviderParseStatusCodeInvalid(): array {
     return [
-      'letters' => ['abc', 'invalid status code "abc"'],
-      'not found' => ['404', 'status code "404" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'ok' => ['200', 'status code "200" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'multiple choices' => ['300', 'status code "300" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'not modified' => ['304', 'status code "304" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'use proxy' => ['305', 'status code "305" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'upper 3xx' => ['399', 'status code "399" is not a redirect status code (301, 302, 303, 307, 308)'],
-      'digit and letters' => ['2xx', 'invalid status code "2xx"'],
-      'negative' => ['-1', 'invalid status code "-1"'],
+      'letters' => ['abc', 'Invalid status code "abc".'],
+      'not found' => ['404', 'Status code "404" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'ok' => ['200', 'Status code "200" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'multiple choices' => ['300', 'Status code "300" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'not modified' => ['304', 'Status code "304" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'use proxy' => ['305', 'Status code "305" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'upper 3xx' => ['399', 'Status code "399" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'digit and letters' => ['2xx', 'Invalid status code "2xx".'],
+      'negative' => ['-1', 'Invalid status code "-1".'],
     ];
   }
 
@@ -237,8 +237,8 @@ class RedirectHelperTest extends TestCase {
    * Tests that an import row with no source is rejected.
    */
   public function testValidateImportRowMissingSource(): void {
-    $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('missing source path');
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Missing source path.');
 
     $this->invoke('validateImportRow', ['line' => 1, 'source' => '', 'target' => '/x', 'status_code' => '', 'language' => '']);
   }
@@ -247,8 +247,8 @@ class RedirectHelperTest extends TestCase {
    * Tests that an import row with no target is rejected.
    */
   public function testValidateImportRowMissingTarget(): void {
-    $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('missing target path');
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Missing target path.');
 
     $this->invoke('validateImportRow', ['line' => 1, 'source' => 'x', 'target' => '', 'status_code' => '', 'language' => '']);
   }
@@ -266,8 +266,8 @@ class RedirectHelperTest extends TestCase {
    * Tests that a delete row with no source is rejected.
    */
   public function testValidateDeleteRowMissingSource(): void {
-    $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('missing source path');
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Missing source path.');
 
     $this->invoke('validateDeleteRow', ['line' => 1, 'source' => '  ', 'target' => '', 'status_code' => '', 'language' => '']);
   }

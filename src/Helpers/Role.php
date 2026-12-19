@@ -80,13 +80,10 @@ class Role extends HelperBase {
    *   Role machine name.
    */
   public function delete(string $id): void {
-    /** @var \Drupal\user\RoleInterface|null $role */
-    $role = $this->entityTypeManager->getStorage('user_role')->load($id);
+    $role = $this->loadRole($id);
 
     if (!$role instanceof RoleInterface) {
-      $this->reporter->skipped($this->t('Role "@id" does not exist - skipped.', [
-        '@id' => $id,
-      ]));
+      $this->reportMissingRole($id);
 
       return;
     }
@@ -100,7 +97,8 @@ class Role extends HelperBase {
    * Grant permissions to a role.
    *
    * Unknown permission names are rejected before saving so a typo cannot
-   * silently persist a permission that no module defines.
+   * silently persist a permission that no module defines. A missing role is
+   * skipped with a warning.
    *
    * @code
    * Helper::role()->grantPermissions('editor', [
@@ -114,14 +112,21 @@ class Role extends HelperBase {
    * @param string[] $permissions
    *   Permission machine names to grant.
    *
-   * @return \Drupal\user\RoleInterface
-   *   The updated role entity.
+   * @return \Drupal\user\RoleInterface|null
+   *   The updated role entity, or NULL when the role does not exist.
    *
    * @throws \InvalidArgumentException
-   *   When the role does not exist or a permission name is unknown.
+   *   When a permission name is unknown.
    */
-  public function grantPermissions(string $id, array $permissions): RoleInterface {
+  public function grantPermissions(string $id, array $permissions): ?RoleInterface {
     $role = $this->loadRole($id);
+
+    if (!$role instanceof RoleInterface) {
+      $this->reportMissingRole($id);
+
+      return NULL;
+    }
+
     $this->assertPermissionsExist($permissions);
 
     foreach ($permissions as $permission) {
@@ -130,8 +135,7 @@ class Role extends HelperBase {
 
     $role->save();
 
-    $this->reporter->updated($this->t('Granted @count permission(s) to role "@id".', [
-      '@count' => count($permissions),
+    $this->reporter->updated($this->formatPlural(count($permissions), 'Granted 1 permission to role "@id".', 'Granted @count permissions to role "@id".', [
       '@id' => $id,
     ]));
 
@@ -142,7 +146,8 @@ class Role extends HelperBase {
    * Revoke permissions from a role.
    *
    * Permission names are not validated: a permission left behind by an
-   * uninstalled module can still be revoked to clean it off the role.
+   * uninstalled module can still be revoked to clean it off the role. A
+   * missing role is skipped with a warning.
    *
    * @code
    * Helper::role()->revokePermissions('editor', ['edit any article content']);
@@ -153,14 +158,17 @@ class Role extends HelperBase {
    * @param string[] $permissions
    *   Permission machine names to revoke.
    *
-   * @return \Drupal\user\RoleInterface
-   *   The updated role entity.
-   *
-   * @throws \InvalidArgumentException
-   *   When the role does not exist.
+   * @return \Drupal\user\RoleInterface|null
+   *   The updated role entity, or NULL when the role does not exist.
    */
-  public function revokePermissions(string $id, array $permissions): RoleInterface {
+  public function revokePermissions(string $id, array $permissions): ?RoleInterface {
     $role = $this->loadRole($id);
+
+    if (!$role instanceof RoleInterface) {
+      $this->reportMissingRole($id);
+
+      return NULL;
+    }
 
     foreach ($permissions as $permission) {
       $role->revokePermission($permission);
@@ -168,8 +176,7 @@ class Role extends HelperBase {
 
     $role->save();
 
-    $this->reporter->updated($this->t('Revoked @count permission(s) from role "@id".', [
-      '@count' => count($permissions),
+    $this->reporter->updated($this->formatPlural(count($permissions), 'Revoked 1 permission from role "@id".', 'Revoked @count permissions from role "@id".', [
       '@id' => $id,
     ]));
 
@@ -182,21 +189,25 @@ class Role extends HelperBase {
    * @param string $id
    *   Role machine name.
    *
-   * @return \Drupal\user\RoleInterface
-   *   The role entity.
-   *
-   * @throws \InvalidArgumentException
-   *   When the role does not exist.
+   * @return \Drupal\user\RoleInterface|null
+   *   The role entity, or NULL when it does not exist.
    */
-  protected function loadRole(string $id): RoleInterface {
-    /** @var \Drupal\user\RoleInterface|null $role */
+  protected function loadRole(string $id): ?RoleInterface {
     $role = $this->entityTypeManager->getStorage('user_role')->load($id);
 
-    if (!$role instanceof RoleInterface) {
-      throw new \InvalidArgumentException(sprintf('Role "%s" does not exist.', $id));
-    }
+    return $role instanceof RoleInterface ? $role : NULL;
+  }
 
-    return $role;
+  /**
+   * Report a missing role as a skip at warning severity.
+   *
+   * @param string $id
+   *   Role machine name.
+   */
+  protected function reportMissingRole(string $id): void {
+    $this->reporter->skipped($this->t('Role "@id" not found - skipped.', [
+      '@id' => $id,
+    ]), severity: Reporter::SEVERITY_WARNING);
   }
 
   /**
@@ -212,13 +223,13 @@ class Role extends HelperBase {
    */
   protected function assertPermissionsExist(array $permissions): void {
     if (!$this->permissionHandler instanceof PermissionHandlerInterface) {
-      throw new \RuntimeException('The "user.permissions" service is required to validate permissions.');
+      throw new \RuntimeException('The "user.permissions" service is unavailable; install the "user" module.');
     }
 
     $unknown = array_diff($permissions, array_keys($this->permissionHandler->getPermissions()));
 
     if ($unknown !== []) {
-      throw new \InvalidArgumentException(sprintf('Unknown permission(s): %s.', implode(', ', $unknown)));
+      throw new \InvalidArgumentException(sprintf('Unknown %s: %s.', count($unknown) === 1 ? 'permission' : 'permissions', implode(', ', $unknown)));
     }
   }
 

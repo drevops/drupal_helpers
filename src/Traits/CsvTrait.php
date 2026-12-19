@@ -26,14 +26,14 @@ trait CsvTrait {
    */
   protected function readCsvRows(string $file_path): array {
     if (!is_readable($file_path)) {
-      throw new \RuntimeException(sprintf('Cannot read CSV file: %s', $file_path));
+      throw new \RuntimeException(sprintf('Cannot read CSV file "%s".', $file_path));
     }
 
     $handle = fopen($file_path, 'r');
 
     // @codeCoverageIgnoreStart
     if ($handle === FALSE) {
-      throw new \RuntimeException(sprintf('Cannot open CSV file: %s', $file_path));
+      throw new \RuntimeException(sprintf('Cannot open CSV file "%s".', $file_path));
     }
     // @codeCoverageIgnoreEnd
     $rows = [];

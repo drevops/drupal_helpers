@@ -174,6 +174,7 @@ class BlockHelperTest extends KernelTestBase {
     $this->assertNull($storage->load('stark_system_powered_by_block'));
 
     $this->assertFalse($this->blockHelper->remove('nonexistent_block'));
+    $this->assertSame(['Block "nonexistent_block" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -232,6 +233,7 @@ class BlockHelperTest extends KernelTestBase {
     $this->blockHelper->createContent('basic', ['info' => 'Keep me', 'body' => 'y']);
 
     $this->assertEquals(1, $this->blockHelper->deleteContent('Delete me'));
+    $this->assertContains([Reporter::DELETED, 'Deleted 1 block content entity "Delete me".'], $this->reportedMessages());
 
     $storage = $this->container->get('entity_type.manager')->getStorage('block_content');
     $this->assertCount(0, $storage->loadByProperties(['info' => 'Delete me']));
@@ -239,6 +241,7 @@ class BlockHelperTest extends KernelTestBase {
 
     $this->assertEquals(1, $this->blockHelper->deleteContent('Keep me', 'basic'));
     $this->assertEquals(0, $this->blockHelper->deleteContent('Nonexistent'));
+    $this->assertSame(['Block content "Nonexistent" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
 }

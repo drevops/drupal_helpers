@@ -78,7 +78,7 @@ class CsvTraitTest extends TestCase {
    */
   public function testReadCsvRowsMissingFile(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot read CSV file: vfs://csv/missing.csv');
+    $this->expectExceptionMessage('Cannot read CSV file "vfs://csv/missing.csv".');
 
     $this->helper->doReadCsvRows(vfsStream::url('csv/missing.csv'));
   }
@@ -90,7 +90,7 @@ class CsvTraitTest extends TestCase {
     $file = vfsStream::newFile('locked.csv', 0000)->withContent("a,b\n")->at($this->root);
 
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot read CSV file: vfs://csv/locked.csv');
+    $this->expectExceptionMessage('Cannot read CSV file "vfs://csv/locked.csv".');
 
     $this->helper->doReadCsvRows($file->url());
   }

@@ -125,6 +125,8 @@ class Config {
   /**
    * Delete a configuration object.
    *
+   * A missing config object is skipped with a warning.
+   *
    * @code
    * Helper::config()->delete('my_module.settings');
    * @endcode
@@ -136,7 +138,7 @@ class Config {
     $config = $this->configFactory->getEditable($config_name);
 
     if ($config->isNew()) {
-      $this->reporter->skipped($this->t('Config "@config" does not exist - skipped.', [
+      $this->reporter->skipped($this->t('Config "@config" not found - skipped.', [
         '@config' => $config_name,
       ]), severity: Reporter::SEVERITY_WARNING);
 
@@ -166,34 +168,29 @@ class Config {
    *   Config name (e.g., 'views.view.my_view').
    * @param string $subdirectory
    *   Config subdirectory. Defaults to 'install'.
+   *
+   * @throws \RuntimeException
+   *   When the config file does not exist or does not contain a mapping.
    */
   public function import(string $module, string $config_name, string $subdirectory = 'install'): void {
     $module_path = $this->moduleExtensionList->getPath($module);
     $file_path = $module_path . '/config/' . $subdirectory . '/' . $config_name . '.yml';
 
     if (!file_exists($file_path)) {
-      $this->reporter->failed($this->t('Config file "@file" not found.', [
-        '@file' => $file_path,
-      ]), severity: Reporter::SEVERITY_ERROR);
-
-      return;
+      throw new \RuntimeException(sprintf('Config file "%s" not found.', $file_path));
     }
 
     $data = Yaml::parseFile($file_path);
 
     if (!is_array($data)) {
-      $this->reporter->failed($this->t('Config file "@file" does not contain a mapping.', [
-        '@file' => $file_path,
-      ]), severity: Reporter::SEVERITY_ERROR);
-
-      return;
+      throw new \RuntimeException(sprintf('Config file "%s" does not contain a mapping.', $file_path));
     }
 
     $config = $this->configFactory->getEditable($config_name);
     $existed = !$config->isNew();
     $config->setData($data)->save();
 
-    $message = $this->t('Imported config "@config" from @module.', [
+    $message = $this->t('Imported config "@config" from "@module".', [
       '@config' => $config_name,
       '@module' => $module,
     ]);
@@ -223,6 +220,9 @@ class Config {
    *   Array of config names.
    * @param string $subdirectory
    *   Config subdirectory. Defaults to 'install'.
+   *
+   * @throws \RuntimeException
+   *   When a config file does not exist or does not contain a mapping.
    */
   public function importMultiple(string $module, array $config_names, string $subdirectory = 'install'): void {
     foreach ($config_names as $config_name) {

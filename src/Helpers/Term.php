@@ -473,6 +473,8 @@ class Term extends HelperBase {
   /**
    * Update properties on an existing term found by properties.
    *
+   * A missing term is skipped with a warning.
+   *
    * @code
    * Helper::term()->updateItem('tags', ['name' => 'News'], [
    *   'name' => 'Latest news',
@@ -494,7 +496,7 @@ class Term extends HelperBase {
     $term = $this->findItem($vocabulary, $properties);
 
     if (!$term instanceof TermInterface) {
-      $this->reporter->skipped($this->t('Term not found in "@vocabulary" - skipped update.', [
+      $this->reporter->skipped($this->t('Term not found in "@vocabulary" - skipped.', [
         '@vocabulary' => $vocabulary,
       ]), severity: Reporter::SEVERITY_WARNING);
 

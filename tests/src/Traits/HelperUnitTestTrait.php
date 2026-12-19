@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Traits;
 
+use Drupal\Component\Gettext\PoItem;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
@@ -15,8 +16,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 /**
  * Builds the collaborators that helper unit tests share.
  *
- * The translation stub returns the untranslated string, so reported messages
- * are plain strings that tests compare exactly.
+ * The translation stub returns the untranslated string and picks the English
+ * plural form, so reported messages are plain strings that tests compare
+ * exactly.
  */
 trait HelperUnitTestTrait {
 
@@ -56,6 +58,7 @@ trait HelperUnitTestTrait {
 
     $this->translation = $this->createMock(TranslationInterface::class);
     $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
+    $this->translation->method('selectPluralForm')->willReturnCallback(fn($count, string $translation): string => explode(PoItem::DELIMITER, $translation)[(int) $count === 1 ? 0 : 1]);
   }
 
   /**

@@ -119,7 +119,7 @@ class EntityHelperTest extends KernelTestBase {
       ['title' => 'Three'],
     ]);
 
-    $this->assertSame('Processed 3 node entities.', $result);
+    $this->assertSame('Node entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $this->assertCount(3, $storage->loadByProperties(['type' => 'article']));
@@ -151,7 +151,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::entity($sandbox, 50)->createMultiple('node', 'article', $rows));
 
-    $this->assertSame('Processed 125 node entities.', $result);
+    $this->assertSame('Node entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
@@ -169,7 +169,7 @@ class EntityHelperTest extends KernelTestBase {
     Node::create(['type' => 'page', 'title' => 'P', 'status' => 1])->save();
 
     $result = $this->entityHelper->update('node', ['type' => 'article'], ['status' => 0]);
-    $this->assertSame('Processed 3 node entities.', $result);
+    $this->assertSame('Node entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();
@@ -206,7 +206,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::entity($sandbox, 50)->update('node', ['type' => 'article'], ['status' => 0]));
 
-    $this->assertSame('Processed 125 node entities.', $result);
+    $this->assertSame('Node entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
@@ -230,7 +230,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->deleteAll('node', 'article');
 
-    $this->assertSame('Processed 5 node entities.', $result);
+    $this->assertSame('Node entities: processed 5.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $remaining = $storage->loadMultiple();
@@ -276,7 +276,7 @@ class EntityHelperTest extends KernelTestBase {
       return $result;
     });
 
-    $this->assertSame('Processed 120 node entities.', $result);
+    $this->assertSame('Node entities: processed 120.', $result);
     $this->assertSame([50 / 120, 100 / 120, 1.0], $progress);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
@@ -305,7 +305,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->deleteAll('user');
 
-    $this->assertSame('Processed 2 user entities.', $result);
+    $this->assertSame('User entities: processed 2.', $result);
     $this->assertSame(2, $this->reporter()->count(Reporter::DELETED));
 
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
@@ -334,7 +334,7 @@ class EntityHelperTest extends KernelTestBase {
       $processed[] = $node->id();
     });
 
-    $this->assertSame('Processed 2 node entities.', $result);
+    $this->assertSame('Node entities: processed 2.', $result);
     $this->assertEqualsCanonicalizing($sticky_ids, $processed);
   }
 
@@ -361,7 +361,7 @@ class EntityHelperTest extends KernelTestBase {
       return $result;
     });
 
-    $this->assertSame('Processed 4 node entities, 2 failed.', $result);
+    $this->assertSame('Node entities: processed 4, failed 2.', $result);
     $this->assertSame(2, $this->batchInvocations);
     $this->assertSame(['Article 0', 'Article 2'], $processed);
     $this->assertSame([2, 4], array_map(intval(...), array_column($errors, 'item')));
@@ -389,7 +389,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->batchSetField($query, 'status', 0);
 
-    $this->assertSame('Processed 3 node entities.', $result);
+    $this->assertSame('Node entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();

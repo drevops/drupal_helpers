@@ -120,6 +120,18 @@ class UserHelperTest extends KernelTestBase {
 
     $this->assertTrue($reloaded->hasRole('editor'));
     $this->assertTrue($reloaded->hasRole('administrator'));
+    $this->assertContains([Reporter::UPDATED, 'Assigned 2 roles to user "noroles@example.com".'], $this->reportedMessages());
+  }
+
+  /**
+   * Tests that assigning 1 role reports the singular form.
+   */
+  public function testAssignSingleRole(): void {
+    $this->userHelper->create('single@example.com');
+
+    $this->userHelper->assignRoles('single@example.com', ['editor']);
+
+    $this->assertContains([Reporter::UPDATED, 'Assigned 1 role to user "single@example.com".'], $this->reportedMessages());
   }
 
   /**
@@ -148,6 +160,7 @@ class UserHelperTest extends KernelTestBase {
 
     $this->assertFalse($reloaded->hasRole('editor'));
     $this->assertFalse($reloaded->hasRole('administrator'));
+    $this->assertContains([Reporter::UPDATED, 'Removed 2 roles from user "roled@example.com".'], $this->reportedMessages());
   }
 
   /**

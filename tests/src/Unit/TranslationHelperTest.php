@@ -130,7 +130,7 @@ class TranslationHelperTest extends TestCase {
    */
   public function testSetWithoutStorageThrows(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('The "locale.storage" service is required; enable the locale module.');
+    $this->expectExceptionMessage('The "locale.storage" service is unavailable; install the "locale" module.');
 
     $this->buildTranslation(NULL)->set('fr', 'Submit', 'Envoyer');
   }

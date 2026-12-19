@@ -56,14 +56,14 @@ class Module {
    */
   public function install(string $module): string {
     if ($this->isInstalled($module)) {
-      $message = $this->t("Module '@module' is already enabled. Skipped.", ['@module' => $module]);
+      $message = $this->t('Module "@module" is already installed - skipped.', ['@module' => $module]);
       $this->reporter->skipped($message);
 
       return (string) $message;
     }
 
     if (!$this->moduleHasCode($module)) {
-      throw new \RuntimeException(sprintf("Module '%s' cannot be installed because its code could not be found.", $module));
+      throw new \RuntimeException(sprintf('Module "%s" cannot be installed because its code could not be found.', $module));
     }
 
     $before = array_keys($this->installedModules());
@@ -72,20 +72,20 @@ class Module {
       $this->moduleInstaller->install([$module]);
     }
     catch (MissingDependencyException $exception) {
-      throw new \RuntimeException(sprintf("Module '%s' or one of its dependencies could not be resolved: %s", $module, $exception->getMessage()), 0, $exception);
+      throw new \RuntimeException(sprintf('Module "%s" or one of its dependencies could not be resolved: %s', $module, $exception->getMessage()), 0, $exception);
     }
 
     $dependencies = array_diff(array_keys($this->installedModules()), $before, [$module]);
     sort($dependencies);
 
     if ($dependencies !== []) {
-      $message = $this->t("Installed module '@module' and its dependencies: @dependencies.", [
+      $message = $this->t('Installed module "@module" and its dependencies: @dependencies.', [
         '@module' => $module,
         '@dependencies' => implode(', ', $dependencies),
       ]);
     }
     else {
-      $message = $this->t("Installed module '@module'.", ['@module' => $module]);
+      $message = $this->t('Installed module "@module".', ['@module' => $module]);
     }
 
     $this->reporter->created($message);
@@ -127,7 +127,7 @@ class Module {
    */
   public function uninstall(string $module, ?callable $callback = NULL): string {
     if (!$this->isInstalled($module)) {
-      $message = $this->t("Module '@module' is already uninstalled. Skipped.", ['@module' => $module]);
+      $message = $this->t('Module "@module" is already uninstalled - skipped.', ['@module' => $module]);
       $this->reporter->skipped($message);
 
       return (string) $message;
@@ -140,20 +140,20 @@ class Module {
     $before = array_keys($this->installedModules());
 
     if ($this->moduleInstaller->uninstall([$module]) === FALSE) {
-      throw new \RuntimeException(sprintf("Module '%s' could not be uninstalled because a required dependent module is missing.", $module));
+      throw new \RuntimeException(sprintf('Module "%s" could not be uninstalled because a required dependent module is missing.', $module));
     }
 
     $dependents = array_diff($before, array_keys($this->installedModules()), [$module]);
     sort($dependents);
 
     if ($dependents !== []) {
-      $message = $this->t("Uninstalled module '@module' and its dependents: @dependents.", [
+      $message = $this->t('Uninstalled module "@module" and its dependents: @dependents.', [
         '@module' => $module,
         '@dependents' => implode(', ', $dependents),
       ]);
     }
     else {
-      $message = $this->t("Uninstalled module '@module'.", ['@module' => $module]);
+      $message = $this->t('Uninstalled module "@module".', ['@module' => $module]);
     }
 
     $this->reporter->deleted($message);
@@ -199,7 +199,7 @@ class Module {
     $this->flushCaches();
     $this->routeBuilder->rebuild();
 
-    $message = $this->t("Force-removed orphaned module '@module' because its code is missing.", ['@module' => $module]);
+    $message = $this->t('Force-removed orphaned module "@module" because its code is missing.', ['@module' => $module]);
     $this->reporter->deleted($message);
 
     return (string) $message;

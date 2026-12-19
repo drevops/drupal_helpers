@@ -471,6 +471,8 @@ class Menu extends HelperBase {
   /**
    * Update properties on an existing menu link found by properties.
    *
+   * A missing menu link is skipped with a warning.
+   *
    * @code
    * Helper::menu()->updateItem('main', ['title' => 'About'], [
    *   'path' => '/about-us',
@@ -493,7 +495,7 @@ class Menu extends HelperBase {
     $link = $this->findItem($menu_name, $properties);
 
     if (!$link instanceof MenuLinkContentInterface) {
-      $this->reporter->skipped($this->t('Menu link not found in "@menu" - skipped update.', [
+      $this->reporter->skipped($this->t('Menu link not found in "@menu" - skipped.', [
         '@menu' => $menu_name,
       ]), severity: Reporter::SEVERITY_WARNING);
 

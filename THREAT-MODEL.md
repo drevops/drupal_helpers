@@ -63,7 +63,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - reached by: P2
 - input: module and config names; YAML files under a module's `config/<subdirectory>/`
 - invariants:
-  - I6 `import()` reads YAML only from the named module's own `config/` directory, and reports a missing file without saving. Enforced: `src/Helpers/Config.php` `import()`.
+  - I6 `import()` reads YAML only from the named module's own `config/` directory, and throws on a missing file without saving. Enforced: `src/Helpers/Config.php` `import()`.
 - sinks: config writes and deletes, module uninstall, the forced removal of an orphaned module's entities and config
 
 ### S4 CI and release pipeline

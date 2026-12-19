@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\drupal_helpers\Helpers;
 
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\drupal_helpers\Report\Reporter;
 
 /**
  * Block placement and block content helpers for deploy hooks.
@@ -159,6 +160,8 @@ class Block extends HelperBase {
   /**
    * Remove a placed block.
    *
+   * A missing block is skipped with a warning.
+   *
    * @code
    * Helper::block()->remove('olivero_system_powered_by_block');
    * @endcode
@@ -174,9 +177,9 @@ class Block extends HelperBase {
     $block = $this->entityTypeManager->getStorage('block')->load($id);
 
     if (!$block instanceof EntityInterface) {
-      $this->reporter->skipped($this->t('Block "@id" not found - nothing to remove.', [
+      $this->reporter->skipped($this->t('Block "@id" not found - skipped.', [
         '@id' => $id,
-      ]));
+      ]), severity: Reporter::SEVERITY_WARNING);
 
       return FALSE;
     }
@@ -268,6 +271,8 @@ class Block extends HelperBase {
   /**
    * Delete block content by info label.
    *
+   * When no block content matches, the call is skipped with a warning.
+   *
    * @code
    * Helper::block()->deleteContent('Footer contact');
    * Helper::block()->deleteContent('Footer contact', 'basic');
@@ -293,15 +298,18 @@ class Block extends HelperBase {
 
     $blocks = $storage->loadByProperties($properties);
 
-    if (empty($blocks)) {
+    if ($blocks === []) {
+      $this->reporter->skipped($this->t('Block content "@info" not found - skipped.', [
+        '@info' => $info,
+      ]), severity: Reporter::SEVERITY_WARNING);
+
       return 0;
     }
 
     $storage->delete($blocks);
 
     $count = count($blocks);
-    $this->reporter->deleted($this->t('Deleted @count block content matching "@info".', [
-      '@count' => $count,
+    $this->reporter->deleted($this->formatPlural($count, 'Deleted 1 block content entity "@info".', 'Deleted @count block content entities "@info".', [
       '@info' => $info,
     ]), $count);
 
