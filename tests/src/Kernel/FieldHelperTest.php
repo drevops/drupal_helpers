@@ -50,43 +50,6 @@ class FieldHelperTest extends KernelTestBase {
   }
 
   /**
-   * Registers a new bundle for the entity_test entity type.
-   *
-   * @param string $bundle
-   *   The bundle machine name.
-   */
-  protected function createBundle(string $bundle): void {
-    EntityTestHelper::createBundle($bundle);
-  }
-
-  /**
-   * Creates a field storage and field instance on the given bundle.
-   *
-   * @param string $field_name
-   *   The field machine name.
-   * @param string $bundle
-   *   The entity_test bundle.
-   */
-  protected function createField(string $field_name, string $bundle = 'entity_test'): void {
-    $field_storage = FieldStorageConfig::loadByName('entity_test', $field_name);
-
-    if ($field_storage === NULL) {
-      FieldStorageConfig::create([
-        'field_name' => $field_name,
-        'entity_type' => 'entity_test',
-        'type' => 'boolean',
-      ])->save();
-    }
-
-    FieldConfig::create([
-      'field_name' => $field_name,
-      'entity_type' => 'entity_test',
-      'bundle' => $bundle,
-      'label' => ucfirst(str_replace('_', ' ', $field_name)),
-    ])->save();
-  }
-
-  /**
    * Tests creating a field with default widget, formatter and label.
    */
   public function testCreate(): void {
@@ -222,16 +185,6 @@ class FieldHelperTest extends KernelTestBase {
   }
 
   /**
-   * Returns the entity display repository service.
-   *
-   * @return \Drupal\Core\Entity\EntityDisplayRepositoryInterface
-   *   The entity display repository.
-   */
-  protected function displayRepository(): EntityDisplayRepositoryInterface {
-    return $this->container->get('entity_display.repository');
-  }
-
-  /**
    * Tests deleting a field storage and all its instances.
    */
   public function testDelete(): void {
@@ -307,6 +260,53 @@ class FieldHelperTest extends KernelTestBase {
     $messages = $this->container->get('messenger')->messagesByType('warning');
     $this->assertNotEmpty($messages);
     $this->assertStringContainsString('field_nonexistent', (string) reset($messages));
+  }
+
+  /**
+   * Registers a new bundle for the entity_test entity type.
+   *
+   * @param string $bundle
+   *   The bundle machine name.
+   */
+  protected function createBundle(string $bundle): void {
+    EntityTestHelper::createBundle($bundle);
+  }
+
+  /**
+   * Creates a field storage and field instance on the given bundle.
+   *
+   * @param string $field_name
+   *   The field machine name.
+   * @param string $bundle
+   *   The entity_test bundle.
+   */
+  protected function createField(string $field_name, string $bundle = 'entity_test'): void {
+    $field_storage = FieldStorageConfig::loadByName('entity_test', $field_name);
+
+    if ($field_storage === NULL) {
+      FieldStorageConfig::create([
+        'field_name' => $field_name,
+        'entity_type' => 'entity_test',
+        'type' => 'boolean',
+      ])->save();
+    }
+
+    FieldConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'entity_test',
+      'bundle' => $bundle,
+      'label' => ucfirst(str_replace('_', ' ', $field_name)),
+    ])->save();
+  }
+
+  /**
+   * Returns the entity display repository service.
+   *
+   * @return \Drupal\Core\Entity\EntityDisplayRepositoryInterface
+   *   The entity display repository.
+   */
+  protected function displayRepository(): EntityDisplayRepositoryInterface {
+    return $this->container->get('entity_display.repository');
   }
 
 }

@@ -140,26 +140,6 @@ class ModuleHelperTest extends TestCase {
   }
 
   /**
-   * Create a Module helper with the mocked services.
-   */
-  protected function createModule(): Module {
-    $module = new Module(
-      $this->moduleInstaller,
-      $this->moduleExtensionList,
-      $this->configFactory,
-      $this->configManager,
-      $this->configStorage,
-      $this->updateHookRegistry,
-      $this->postUpdateRegistry,
-      $this->routeBuilder,
-      $this->reporter,
-    );
-    $module->setStringTranslation($this->translation);
-
-    return $module;
-  }
-
-  /**
    * Tests that installing an already-enabled module short-circuits.
    */
   public function testInstallAlreadyEnabled(): void {
@@ -216,6 +196,16 @@ class ModuleHelperTest extends TestCase {
   }
 
   /**
+   * Data provider for testInstallSuccess().
+   */
+  public static function dataProviderInstallSuccess(): array {
+    return [
+      'no dependencies' => [['foo' => 0], "Installed module 'foo'."],
+      'with dependencies' => [['foo' => 0, 'bar' => 0, 'baz' => 0], 'and its dependencies: bar, baz'],
+    ];
+  }
+
+  /**
    * Tests uninstalling an already-absent module short-circuits.
    */
   public function testUninstallAlreadyAbsent(): void {
@@ -242,6 +232,16 @@ class ModuleHelperTest extends TestCase {
     $result = $this->createModule()->uninstall('foo');
 
     $this->assertStringContainsString($expected, $result);
+  }
+
+  /**
+   * Data provider for testUninstallSuccess().
+   */
+  public static function dataProviderUninstallSuccess(): array {
+    return [
+      'no dependents' => [['foo' => 0], [], "Uninstalled module 'foo'."],
+      'with dependents' => [['foo' => 0, 'dep' => 0], [], 'and its dependents: dep'],
+    ];
   }
 
   /**
@@ -336,6 +336,26 @@ class ModuleHelperTest extends TestCase {
   }
 
   /**
+   * Create a Module helper with the mocked services.
+   */
+  protected function createModule(): Module {
+    $module = new Module(
+      $this->moduleInstaller,
+      $this->moduleExtensionList,
+      $this->configFactory,
+      $this->configManager,
+      $this->configStorage,
+      $this->updateHookRegistry,
+      $this->postUpdateRegistry,
+      $this->routeBuilder,
+      $this->reporter,
+    );
+    $module->setStringTranslation($this->translation);
+
+    return $module;
+  }
+
+  /**
    * Create a Module helper with a stubbed flushCaches() seam.
    *
    * @return \Drupal\drupal_helpers\Helpers\Module&\PHPUnit\Framework\MockObject\MockObject
@@ -359,26 +379,6 @@ class ModuleHelperTest extends TestCase {
     $module->setStringTranslation($this->translation);
 
     return $module;
-  }
-
-  /**
-   * Data provider for testInstallSuccess().
-   */
-  public static function dataProviderInstallSuccess(): array {
-    return [
-      'no dependencies' => [['foo' => 0], "Installed module 'foo'."],
-      'with dependencies' => [['foo' => 0, 'bar' => 0, 'baz' => 0], 'and its dependencies: bar, baz'],
-    ];
-  }
-
-  /**
-   * Data provider for testUninstallSuccess().
-   */
-  public static function dataProviderUninstallSuccess(): array {
-    return [
-      'no dependents' => [['foo' => 0], [], "Uninstalled module 'foo'."],
-      'with dependents' => [['foo' => 0, 'dep' => 0], [], 'and its dependents: dep'],
-    ];
   }
 
 }

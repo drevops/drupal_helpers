@@ -153,6 +153,24 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
+   * Data provider for testParseStatusCode().
+   *
+   * @return array<int, array{string, int}>
+   *   Raw value and expected parsed status code.
+   */
+  public static function dataProviderParseStatusCode(): array {
+    return [
+      ['', 301],
+      ['301', 301],
+      ['302', 302],
+      ['308', 308],
+      ['300', 300],
+      ['399', 399],
+      ['  302  ', 302],
+    ];
+  }
+
+  /**
    * Tests status code parsing rejects non-3xx values.
    *
    * @dataProvider dataProviderParseStatusCodeInvalid
@@ -162,6 +180,22 @@ class RedirectHelperTest extends TestCase {
     $this->expectException(\RuntimeException::class);
 
     $this->invoke('parseStatusCode', $value);
+  }
+
+  /**
+   * Data provider for testParseStatusCodeInvalid().
+   *
+   * @return array<int, array{string}>
+   *   Raw values that are not valid 3xx status codes.
+   */
+  public static function dataProviderParseStatusCodeInvalid(): array {
+    return [
+      ['abc'],
+      ['404'],
+      ['200'],
+      ['2xx'],
+      ['-1'],
+    ];
   }
 
   /**
@@ -241,40 +275,6 @@ class RedirectHelperTest extends TestCase {
    */
   public function testSummarizeCsvTallyEmpty(): void {
     $this->assertSame('No changes.', $this->invoke('summarizeCsvTally'));
-  }
-
-  /**
-   * Data provider for testParseStatusCode().
-   *
-   * @return array<int, array{string, int}>
-   *   Raw value and expected parsed status code.
-   */
-  public static function dataProviderParseStatusCode(): array {
-    return [
-      ['', 301],
-      ['301', 301],
-      ['302', 302],
-      ['308', 308],
-      ['300', 300],
-      ['399', 399],
-      ['  302  ', 302],
-    ];
-  }
-
-  /**
-   * Data provider for testParseStatusCodeInvalid().
-   *
-   * @return array<int, array{string}>
-   *   Raw values that are not valid 3xx status codes.
-   */
-  public static function dataProviderParseStatusCodeInvalid(): array {
-    return [
-      ['abc'],
-      ['404'],
-      ['200'],
-      ['2xx'],
-      ['-1'],
-    ];
   }
 
   /**

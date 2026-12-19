@@ -67,6 +67,18 @@ class ReporterTest extends TestCase {
   }
 
   /**
+   * Data provider for testStatusWrappers().
+   */
+  public static function dataProviderStatusWrappers(): array {
+    return [
+      'created' => ['created', Reporter::CREATED],
+      'updated' => ['updated', Reporter::UPDATED],
+      'deleted' => ['deleted', Reporter::DELETED],
+      'skipped' => ['skipped', Reporter::SKIPPED],
+    ];
+  }
+
+  /**
    * Tests that failed() counts the failure and surfaces a warning by default.
    */
   public function testFailedWarnsByDefault(): void {
@@ -176,30 +188,6 @@ class ReporterTest extends TestCase {
   }
 
   /**
-   * Tests that reset() clears counts and messages.
-   */
-  public function testReset(): void {
-    $this->reporter->created('x');
-    $this->reporter->reset();
-
-    $this->assertSame(0, $this->reporter->count(Reporter::CREATED));
-    $this->assertSame([], $this->reporter->messages());
-    $this->assertSame('No changes.', $this->reporter->summary());
-  }
-
-  /**
-   * Data provider for testStatusWrappers().
-   */
-  public static function dataProviderStatusWrappers(): array {
-    return [
-      'created' => ['created', Reporter::CREATED],
-      'updated' => ['updated', Reporter::UPDATED],
-      'deleted' => ['deleted', Reporter::DELETED],
-      'skipped' => ['skipped', Reporter::SKIPPED],
-    ];
-  }
-
-  /**
    * Data provider for testSummary().
    */
   public static function dataProviderSummary(): array {
@@ -211,6 +199,18 @@ class ReporterTest extends TestCase {
       'custom status appended last' => [[[Reporter::CREATED, 1], ['archived', 4]], 'Created 1, archived 4.'],
       'zero counts are omitted' => [[[Reporter::CREATED, 0], [Reporter::UPDATED, 2]], 'Updated 2.'],
     ];
+  }
+
+  /**
+   * Tests that reset() clears counts and messages.
+   */
+  public function testReset(): void {
+    $this->reporter->created('x');
+    $this->reporter->reset();
+
+    $this->assertSame(0, $this->reporter->count(Reporter::CREATED));
+    $this->assertSame([], $this->reporter->messages());
+    $this->assertSame('No changes.', $this->reporter->summary());
   }
 
 }
