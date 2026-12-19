@@ -39,11 +39,12 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - input: method arguments from deploy hooks; existing entity values read back during sync and export
 - invariants:
   - I1 Each report message passes every variable value through a `t()` placeholder, and the reporter logs it as a `@message` placeholder value. Enforced: `src/Report/Reporter.php` `surface()`.
-  - I2 Granting or revoking a permission that no module defines throws before the role changes. Enforced: `src/Helpers/Role.php` `assertPermissionsExist()`.
+  - I2 Granting a permission that no module defines throws before the role changes. A missing role is skipped with a warning, and nothing is granted or revoked. Enforced: `src/Helpers/Role.php` `assertPermissionsExist()`, `grantPermissions()` and `revokePermissions()`.
   - I3 The facade throws before returning a helper whose required modules aren't installed. Enforced: `src/Helper.php` `checkModules()`, called with each helper's `requiredModules()` and with `locale` for `translation()`.
   - I15 `Entity::deleteAll('user')` keeps the anonymous account (uid 0) and the administrator account (uid 1). Enforced: `src/Helpers/Entity.php` `deleteAll()`.
   - I16 `User::create()` returns an existing account only when both its username and its email match, and throws when another account shares only 1 of them. Enforced: `src/Helpers/User.php` `create()`.
   - I17 Each batched call in a hook keeps its own state in the sandbox, matched by its position among the hook's batched calls, so 1 call never processes another call's items. This relies on the runner unsetting `#finished` after each invocation, as core and Drush do, and on the hook making its batched calls in the same order each time. Enforced: `src/Traits/BatchTrait.php` `batch()`.
+  - I19 Each `Field` method takes the entity type first and throws when it is not defined, and `delete()` removes the storage of that 1 entity type only, so a misordered call never deletes another storage. Enforced: `src/Helpers/Field.php` `assertEntityType()` and `delete()`.
 - sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
@@ -57,6 +58,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - sinks: redirect and path alias entity saves and deletes, the export file writes to a path P2 names
   - `Redirect::deleteFromCsv()` and `Alias::deleteFromCsv()` match by path and language. An empty language column matches `und` only.
   - `Alias::importFromCsv()` renames the existing alias of each path and language the CSV names. It fails a row whose alias another path already uses.
+  - An invalid row throws `InvalidArgumentException`, which `batchCsv()` catches, so the row counts as failed and the rest of the file still runs.
 
 ### S3 Config and module operations
 - paths: `src/Helpers/Config.php`, `src/Helpers/Module.php`
