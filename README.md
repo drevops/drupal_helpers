@@ -147,10 +147,15 @@ services:
 
 Each helper that depends on a module declares it in `requiredModules()`:
 
+- Alias needs `path_alias`.
 - Block needs `block`.
+- Field needs `field`.
+- Menu needs `menu_link_content`.
 - Redirect needs the contributed [Redirect](https://www.drupal.org/project/redirect) module.
 - Role needs `user`.
+- Term needs `taxonomy`.
 - Translation needs `locale`.
+- User needs `user`.
 
 When you access 1 of these helpers through the facade, the facade throws a `RuntimeException` that names each missing module.
 

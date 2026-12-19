@@ -12,11 +12,18 @@ use Drupal\path_alias\PathAliasInterface;
 /**
  * URL alias helpers for deploy hooks.
  *
- * Manages core 'path_alias' entities; no contrib module is required.
+ * Requires the core 'path_alias' module.
  */
 class Alias extends HelperBase {
 
   use CsvTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['path_alias'];
+  }
 
   /**
    * Create a URL alias.

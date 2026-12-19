@@ -47,10 +47,10 @@ class TermHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that requiredModules returns an empty array.
+   * Tests that requiredModules returns the taxonomy module.
    */
   public function testRequiredModules(): void {
-    $this->assertEquals([], $this->termHelper->requiredModules());
+    $this->assertEquals(['taxonomy'], $this->termHelper->requiredModules());
   }
 
   /**
