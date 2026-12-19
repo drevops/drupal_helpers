@@ -334,12 +334,22 @@ function parse_method_docblock(string $docblock): ?array {
  *   TRUE when {@inheritdoc} is the only text outside tags.
  */
 function docblock_is_inheritdoc(string $docblock): bool {
+  if (str_contains($docblock, '@code')) {
+    return FALSE;
+  }
+
   $text = [];
 
   foreach (explode("\n", $docblock) as $line) {
     $line = trim((string) preg_replace('#^\s*/?\*+/?\s?#', '', $line));
 
-    if ($line !== '' && !str_starts_with($line, '@')) {
+    // Tags close a docblock, so every line from the first tag on describes a
+    // tag.
+    if (str_starts_with($line, '@')) {
+      break;
+    }
+
+    if ($line !== '') {
       $text[] = $line;
     }
   }

@@ -565,6 +565,21 @@ EOD,
         TRUE,
       ],
 
+      'inheritdoc with tag continuation lines' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * @param string $foo
+ *   Foo param.
+ *
+ * @return string
+ *   The result.
+ */
+EOD,
+        TRUE,
+      ],
+
       'inheritdoc with description' => [
         <<<'EOD'
 /**
