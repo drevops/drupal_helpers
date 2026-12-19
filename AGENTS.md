@@ -18,6 +18,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 - **PHPStan**: `ahoy lint`, and `ahoy phpstan-baseline` to regenerate `phpstan-baseline.neon` - never `vendor/bin/phpstan`.
 - **Rector**: `ahoy lint` (dry-run) / `ahoy lint-fix` - never `vendor/bin/rector`.
 - **Twig CS Fixer**: `ahoy lint` / `ahoy lint-fix` - never `vendor/bin/twig-cs-fixer`.
+- **CSpell**: `ahoy lint` - never `npx cspell`.
 - **PHPUnit**: `ahoy test` / `ahoy test-unit` / `ahoy test-kernel` / `ahoy test-functional` - never `vendor/bin/phpunit`.
 - **Drush**: `ahoy drush <command>` - never `build/vendor/bin/drush` directly.
 
@@ -34,7 +35,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 ### Code Quality
 
 **Linting:**
-- `ahoy lint` - Run all linting tools (phpcs, phpstan, rector dry-run, twig-cs-fixer, docs check)
+- `ahoy lint` - Run all linting tools (phpcs, phpstan, rector dry-run, twig-cs-fixer, cspell, docs check)
 - `ahoy lint-fix` - Auto-fix coding standards violations
 - `ahoy phpstan-baseline` - Regenerate the PHPStan baseline in `phpstan-baseline.neon`, which Drupal.org GitLab CI reads too
 
@@ -87,7 +88,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 - `CLOUDFLARE_TUNNEL` - Set to `1` to expose the development server through a public Cloudflare quick tunnel. `start` writes the tunnel URL to `.env` as `TUNNEL_URL`
 - `LOGIN_QRCODE` - Set to `1` to also render the `login` link as a terminal QR code (needs `qrencode`)
 - `GITHUB_TOKEN` - GitHub API token to avoid rate limits
-- `DEBUG` - Set to `1` to stream the full output of the underlying commands (Composer, Drush). By default this output is suppressed and shown only when a command fails
+- `DEBUG` - Set to `1` to stream the full output of the underlying commands (Composer, npm, Drush). By default this output is suppressed and shown only when a command fails
 
 ## Development Workflow
 
@@ -104,6 +105,7 @@ The `drevops/eddy-tooling` package supplies the configuration file of each tool,
 
 To change a file, run `ahoy eject <file>` to copy the tooling's version into the project root, edit the copy, then run `assemble` again. `ahoy info` lists the files that the project commits and the files that `assemble` generates.
 
+- **CSpell**: Spell checking across the codebase (project words in `.cspell-project-words.txt`, which the tooling supplies until the project ejects it)
 - **PHPCS**: Drupal, DrupalPractice, DrevOps and PHPCompatibility standards
 - **PHPStan**: Static analysis with Drupal extensions (baseline at `phpstan-baseline.neon`)
 - **Rector**: Automated refactoring and deprecation fixes
@@ -116,6 +118,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
   - Drupal 11 on PHP 8.3-8.5
   - Drupal 12 on PHP 8.5
 - **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch and the major branches. Version tags deploy through the `release` environment, with required reviewers, and the default branch and the `.x` branches through `canary`. Both environments hold the `DEPLOY_*` secrets and allow only the default branch and the major branches, so pull request jobs can't read them
+- **Audit**: `.github/workflows/audit.yml` uploads OpenSSF Scorecard, CodeQL and Semgrep results to code scanning
 - **Release notes**: `.github/workflows/draft-release-notes.yml` keeps a draft release with the merged pull requests, through Release Drafter (config at `.github/release-drafter.yml`)
 - **Pull request assignment**: `.github/workflows/assign-author.yml` assigns each pull request without an assignee to its author
 - **Pull request template**: `.github/PULL_REQUEST_TEMPLATE.md` prefills the description of a new pull request
@@ -129,6 +132,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 - `assemble` links each top-level file and directory of the project on its own, apart from `build/`, `vendor/` and names that start with a dot, so a top-level entry added after the build, such as a new `components/` or `templates/` directory, stays invisible to Drupal until `assemble`, `start` and `provision` run again. `assemble` replaces `build/`, including the site's `settings.php`, so `provision` reinstalls the site in a fresh database
 - SQLite database created in `build/site_drupal_helpers.sqlite`, so `assemble` and `reset` remove it with the build
 - The PHP quality tools run from within the `build/` directory
+- CSpell runs from the project root
 - The `docs.php` script generates API reference documentation in the README from helper class docblocks. The lint step verifies the README is up to date with `php docs.php --fail-on-change`
 
 ## Agent skills

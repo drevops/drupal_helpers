@@ -43,6 +43,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tooling supplies the npm lock file, and the version file may be
+      # missing, so 'scripts/eddy-tooling' keys the cache.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: ${{ github.event_name == 'push' && 'npm' || '' }}
+          cache-dependency-path: scripts/eddy-tooling
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
@@ -75,6 +84,10 @@ jobs:
         run: vendor/bin/eddy-assemble
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lint code with CSpell
+        run: vendor/bin/eddy-lint-spell
+        continue-on-error: ${{ vars.CI_CSPELL_IGNORE_FAILURE == '1' }}
 
       - name: Lint code with PHPCS
         working-directory: build
