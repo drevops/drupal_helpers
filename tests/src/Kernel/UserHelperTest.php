@@ -161,33 +161,45 @@ class UserHelperTest extends KernelTestBase {
 
   /**
    * Tests that creating an account matching an existing one returns it.
-   *
-   * @dataProvider dataProviderCreateSkipsExisting
    */
-  #[DataProvider('dataProviderCreateSkipsExisting')]
-  public function testCreateSkipsExisting(string $email, array $fields, string $expected_name): void {
+  public function testCreateSkipsExisting(): void {
     $existing = $this->userHelper->create('jane@example.com', [], ['name' => 'jane']);
     $this->reporter()->reset();
 
-    $user = $this->userHelper->create($email, ['editor'], $fields);
+    $user = $this->userHelper->create('jane@example.com', ['editor'], ['name' => 'jane']);
 
     $this->assertSame($existing->id(), $user->id());
     $this->assertFalse($user->hasRole('editor'));
-    $this->assertSame([[Reporter::SKIPPED, sprintf('User "%s" already exists - skipped.', $expected_name)]], $this->reportedMessages());
+    $this->assertSame([[Reporter::SKIPPED, 'User "jane" already exists - skipped.']], $this->reportedMessages());
     $this->assertCount(1, $this->container->get('entity_type.manager')->getStorage('user')->loadMultiple());
   }
 
   /**
-   * Data provider for testCreateSkipsExisting().
+   * Tests that an account sharing only the name or the email is not reused.
+   *
+   * @dataProvider dataProviderCreatePartialMatchThrows
+   */
+  #[DataProvider('dataProviderCreatePartialMatchThrows')]
+  public function testCreatePartialMatchThrows(string $email, array $fields, string $expected_message): void {
+    $this->userHelper->create('jane@example.com', [], ['name' => 'jane']);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage($expected_message);
+
+    $this->userHelper->create($email, ['editor'], $fields);
+  }
+
+  /**
+   * Data provider for testCreatePartialMatchThrows().
    *
    * @return array<string, array{string, array<string, string>, string}>
-   *   Email, extra fields and the name in the skipped message.
+   *   Email, extra fields and the expected exception message.
    */
-  public static function dataProviderCreateSkipsExisting(): array {
+  public static function dataProviderCreatePartialMatchThrows(): array {
     return [
-      'same email' => ['jane@example.com', [], 'jane@example.com'],
-      'same name' => ['other@example.com', ['name' => 'jane'], 'jane'],
-      'same email and other name' => ['jane@example.com', ['name' => 'someone'], 'someone'],
+      'same email, default name' => ['jane@example.com', [], 'Cannot create user "jane@example.com" <jane@example.com>: another account already uses that username or email.'],
+      'same name, other email' => ['other@example.com', ['name' => 'jane'], 'Cannot create user "jane" <other@example.com>: another account already uses that username or email.'],
+      'same email, other name' => ['jane@example.com', ['name' => 'someone'], 'Cannot create user "someone" <jane@example.com>: another account already uses that username or email.'],
     ];
   }
 

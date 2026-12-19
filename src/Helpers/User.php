@@ -40,20 +40,32 @@ class User extends HelperBase {
    * @param array $fields
    *   Additional field values to set on the user entity.
    * @param bool $skip_existing
-   *   If TRUE, skip creating when an account with the same username or email
+   *   If TRUE, skip creating when an account with the same username and email
    *   already exists. Defaults to TRUE.
    *
    * @return \Drupal\user\UserInterface
    *   Created user entity, or the existing one when skipped.
+   *
+   * @throws \InvalidArgumentException
+   *   When skipping existing accounts and another account uses only the
+   *   username or only the email.
    */
   public function create(string $email, array $roles = [], array $fields = [], bool $skip_existing = TRUE): UserInterface {
     $storage = $this->entityTypeManager->getStorage('user');
     $name = $fields['name'] ?? $email;
 
     if ($skip_existing) {
-      $existing = $this->findUser($name) ?? $this->findUser($email);
+      $by_name = $storage->loadByProperties(['name' => $name]);
+      $by_mail = $storage->loadByProperties(['mail' => $email]);
+      $existing = reset($by_name) ?: reset($by_mail);
 
       if ($existing instanceof UserInterface) {
+        // An account that shares only 1 of the 2 identifiers belongs to
+        // someone else, so it must not stand in for the requested account.
+        if ($existing->getAccountName() !== $name || $existing->getEmail() !== $email) {
+          throw new \InvalidArgumentException(sprintf('Cannot create user "%s" <%s>: another account already uses that username or email.', $name, $email));
+        }
+
         $this->reporter->skipped($this->t('User "@name" already exists - skipped.', [
           '@name' => $name,
         ]));
