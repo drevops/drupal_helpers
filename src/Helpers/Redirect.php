@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Helpers;
 
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\drupal_helpers\Report\Reporter;
-use Drupal\drupal_helpers\Traits\CsvTrait;
+use Drupal\drupal_helpers\Traits\CsvBatchTrait;
 use Drupal\drupal_helpers\Traits\PathUriTrait;
 
 /**
@@ -17,19 +18,13 @@ use Drupal\drupal_helpers\Traits\PathUriTrait;
  */
 class Redirect extends HelperBase {
 
-  use CsvTrait;
+  use CsvBatchTrait;
   use PathUriTrait;
 
   /**
-   * Statuses listed, in order, in the CSV run summary.
+   * Names of the redirect CSV columns, in column order.
    */
-  protected const SUMMARY_STATUSES = [
-    Reporter::CREATED,
-    Reporter::UPDATED,
-    Reporter::DELETED,
-    Reporter::SKIPPED,
-    Reporter::FAILED,
-  ];
+  protected const CSV_COLUMNS = ['source', 'target', 'status_code', 'language'];
 
   /**
    * HTTP status codes that tell a client to follow the 'Location' header.
@@ -49,7 +44,7 @@ class Redirect extends HelperBase {
    * @code
    * Helper::redirect()->create('old-page', '/new-page');
    * Helper::redirect()->create('legacy', 'https://example.com', 302);
-   * Helper::redirect()->create('vieux', '/nouveau', 301, TRUE, 'fr');
+   * Helper::redirect()->create('vieux', '/nouveau', langcode: 'fr');
    * @endcode
    *
    * @param string $source_path
@@ -64,11 +59,11 @@ class Redirect extends HelperBase {
    * @param string|null $langcode
    *   Language code the redirect applies to, or NULL for all languages.
    *
-   * @return \Drupal\Core\Entity\EntityInterface
+   * @return \Drupal\Core\Entity\ContentEntityInterface
    *   The created redirect, or the existing redirect for the source and
    *   language when skipped.
    */
-  public function create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): mixed {
+  public function create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): ContentEntityInterface {
     $source_path = ltrim($source_path, '/');
     $langcode ??= LanguageInterface::LANGCODE_NOT_SPECIFIED;
 
@@ -131,18 +126,27 @@ class Redirect extends HelperBase {
    *
    * @code
    * Helper::redirect()->deleteBySource('old-page');
+   * Helper::redirect()->deleteBySource('vieux', 'fr');
    * @endcode
    *
    * @param string $source_path
    *   Source path.
+   * @param string|null $langcode
+   *   Language code to match, or NULL to match any language.
    *
    * @return int
    *   Number of deleted redirects.
    */
-  public function deleteBySource(string $source_path): int {
+  public function deleteBySource(string $source_path, ?string $langcode = NULL): int {
     $source_path = ltrim($source_path, '/');
     $storage = $this->entityTypeManager->getStorage('redirect');
-    $redirects = $storage->loadByProperties(['redirect_source__path' => $source_path]);
+    $properties = ['redirect_source__path' => $source_path];
+
+    if ($langcode !== NULL) {
+      $properties['language'] = $langcode;
+    }
+
+    $redirects = $storage->loadByProperties($properties);
 
     if (empty($redirects)) {
       return 0;
@@ -196,43 +200,7 @@ class Redirect extends HelperBase {
    *   If the file cannot be written.
    */
   public function exportToCsv(string $file_path): string {
-    $storage = $this->entityTypeManager->getStorage('redirect');
-
-    $ids = array_values($storage->getQuery()->accessCheck(FALSE)->sort('rid')->execute());
-
-    if (!is_writable(dirname($file_path))) {
-      throw new \RuntimeException(sprintf('Cannot write CSV file: %s', $file_path));
-    }
-
-    $handle = fopen($file_path, 'w');
-
-    // @codeCoverageIgnoreStart
-    if ($handle === FALSE) {
-      throw new \RuntimeException(sprintf('Cannot open CSV file for writing: %s', $file_path));
-    }
-    // @codeCoverageIgnoreEnd
-    $count = 0;
-
-    foreach (array_chunk($ids, max(1, $this->batchSize)) as $chunk) {
-      foreach ($storage->loadMultiple($chunk) as $redirect) {
-        if (!$redirect instanceof ContentEntityInterface) {
-          continue;
-        }
-
-        fputcsv($handle, $this->toCsvRow($redirect), escape: '\\');
-        $count++;
-      }
-    }
-
-    fclose($handle);
-
-    $message = $this->t('Exported @count redirects to @file.', [
-      '@count' => $count,
-      '@file' => $file_path,
-    ]);
-    $this->reporter->message($message);
-
-    return (string) $message;
+    return $this->exportEntitiesToCsv('redirect', $file_path, fn($redirect): ?array => $redirect instanceof ContentEntityInterface ? $this->toCsvRow($redirect) : NULL, 'redirects');
   }
 
   /**
@@ -271,11 +239,11 @@ class Redirect extends HelperBase {
    *   If the file cannot be read.
    */
   public function importFromCsv(string $file_path): ?string {
-    return $this->batchCsv($file_path, function (array $row): string {
+    return $this->batchCsv($file_path, self::CSV_COLUMNS, function (array $row): string {
       [$source, $target, $status_code, $langcode] = $this->validateImportRow($row);
 
       return $this->upsert($source, $target, $status_code, $langcode);
-    });
+    }, 'redirects');
   }
 
   /**
@@ -305,89 +273,18 @@ class Redirect extends HelperBase {
    *   If the file cannot be read.
    */
   public function deleteFromCsv(string $file_path): ?string {
-    return $this->batchCsv($file_path, function (array $row): string {
+    return $this->batchCsv($file_path, self::CSV_COLUMNS, function (array $row): string {
       [$source, $langcode] = $this->validateDeleteRow($row);
 
       return $this->deleteRow($source, $langcode);
-    });
-  }
-
-  /**
-   * Parse, validate and batch-process a redirect CSV file.
-   *
-   * Reads the file once on the first call and passes each row to the handler.
-   * A handler that throws marks its row as failed, reported with its line
-   * number, and the run continues.
-   *
-   * Per-status counts accumulate in the batch 'results', so a resumed batch
-   * reports the whole run and not only the last chunk.
-   *
-   * @param string $file_path
-   *   Absolute path to the CSV file.
-   * @param callable $handler
-   *   Per-row callback receiving a parsed row record and returning the outcome
-   *   status. It may throw to mark the row as failed.
-   *
-   * @return string|null
-   *   Summary message when finished, or NULL while in progress (sandbox mode).
-   */
-  protected function batchCsv(string $file_path, callable $handler): ?string {
-    $rows = $this->batchNeedsItems() ? $this->parseRows($file_path) : [];
-
-    $process = function (array $row, array $context) use ($handler): void {
-      try {
-        $status = (string) $handler($row);
-      }
-      catch (\Throwable $exception) {
-        $this->reporter->failed($this->t('Line @line: @message', [
-          '@line' => $row['line'],
-          '@message' => $exception->getMessage(),
-        ]));
-        $status = Reporter::FAILED;
-      }
-
-      $context['results'][$status] = ($context['results'][$status] ?? 0) + 1;
-    };
-
-    $result = $this->batch($rows, $process, 'redirects', status: NULL);
-
-    return $result === NULL ? NULL : $this->summarizeCsvTally();
-  }
-
-  /**
-   * Read a CSV file into row records tagged with their line number.
-   *
-   * @param string $file_path
-   *   Absolute path to the CSV file.
-   *
-   * @return array<int, array<string, int|string>>
-   *   One record per non-blank line, in file order, each with 'line', 'source',
-   *   'target', 'status_code' and 'language' keys.
-   *
-   * @throws \RuntimeException
-   *   If the file cannot be read or opened.
-   */
-  protected function parseRows(string $file_path): array {
-    $rows = [];
-
-    foreach ($this->readCsvRows($file_path) as $line => $columns) {
-      $rows[] = [
-        'line' => $line,
-        'source' => $columns[0] ?? '',
-        'target' => $columns[1] ?? '',
-        'status_code' => $columns[2] ?? '',
-        'language' => $columns[3] ?? '',
-      ];
-    }
-
-    return $rows;
+    }, 'redirects');
   }
 
   /**
    * Validate and normalize a row for import.
    *
    * @param array $row
-   *   A row record from parseRows().
+   *   A row record from parseCsvRecords().
    *
    * @return array{0: string, 1: string, 2: int, 3: string}
    *   Tuple of source path, target path, status code and language code.
@@ -396,19 +293,9 @@ class Redirect extends HelperBase {
    *   If the row is missing a source or target, or has an invalid status code.
    */
   protected function validateImportRow(array $row): array {
-    $source = trim((string) $row['source']);
-    if ($source === '') {
-      throw new \RuntimeException('missing source path');
-    }
-
-    $target = trim((string) $row['target']);
-    if ($target === '') {
-      throw new \RuntimeException('missing target path');
-    }
-
     return [
-      $source,
-      $target,
+      $this->requireColumn($row, 'source', 'missing source path'),
+      $this->requireColumn($row, 'target', 'missing target path'),
       $this->parseStatusCode((string) $row['status_code']),
       $this->parseLanguage((string) $row['language']),
     ];
@@ -418,7 +305,7 @@ class Redirect extends HelperBase {
    * Validate and normalize a row for deletion.
    *
    * @param array $row
-   *   A row record from parseRows().
+   *   A row record from parseCsvRecords().
    *
    * @return array{0: string, 1: string}
    *   Tuple of source path and language code.
@@ -427,12 +314,10 @@ class Redirect extends HelperBase {
    *   If the row is missing a source path.
    */
   protected function validateDeleteRow(array $row): array {
-    $source = trim((string) $row['source']);
-    if ($source === '') {
-      throw new \RuntimeException('missing source path');
-    }
-
-    return [$source, $this->parseLanguage((string) $row['language'])];
+    return [
+      $this->requireColumn($row, 'source', 'missing source path'),
+      $this->parseLanguage((string) $row['language']),
+    ];
   }
 
   /**
@@ -468,22 +353,6 @@ class Redirect extends HelperBase {
   }
 
   /**
-   * Parse a language column value.
-   *
-   * @param string $value
-   *   The raw column value.
-   *
-   * @return string
-   *   The language code, defaulting to language-neutral when the column is
-   *   empty.
-   */
-  protected function parseLanguage(string $value): string {
-    $value = trim($value);
-
-    return $value === '' ? LanguageInterface::LANGCODE_NOT_SPECIFIED : $value;
-  }
-
-  /**
    * Load redirect entities matching a source path and language.
    *
    * @param string $source_path
@@ -491,14 +360,16 @@ class Redirect extends HelperBase {
    * @param string $langcode
    *   Language code to match.
    *
-   * @return array<int, \Drupal\Core\Entity\EntityInterface>
+   * @return array<int|string, \Drupal\Core\Entity\ContentEntityInterface>
    *   Matching redirect entities, keyed by entity ID.
    */
   protected function loadRedirects(string $source_path, string $langcode): array {
-    return $this->entityTypeManager->getStorage('redirect')->loadByProperties([
+    $redirects = $this->entityTypeManager->getStorage('redirect')->loadByProperties([
       'redirect_source__path' => ltrim($source_path, '/'),
       'language' => $langcode,
     ]);
+
+    return array_filter($redirects, static fn(EntityInterface $redirect): bool => $redirect instanceof ContentEntityInterface);
   }
 
   /**
@@ -663,45 +534,6 @@ class Redirect extends HelperBase {
     $first = $values[0] ?? [];
 
     return is_array($first) ? (string) ($first[$property] ?? '') : '';
-  }
-
-  /**
-   * Read the CSV run tally, defaulting every known status to 0.
-   *
-   * @return array<string, int>
-   *   The per-status counts, keyed by status.
-   */
-  protected function readTally(): array {
-    $tally = [];
-    foreach (self::SUMMARY_STATUSES as $status) {
-      $tally[$status] = (int) ($this->batchResults[$status] ?? 0);
-    }
-
-    return $tally;
-  }
-
-  /**
-   * Build a summary of the current CSV run tally.
-   *
-   * @return string
-   *   A summary such as "Created 3, updated 1, skipped 2, failed 1.", or "No
-   *   changes." when nothing was recorded.
-   */
-  protected function summarizeCsvTally(): string {
-    $tally = $this->readTally();
-
-    $segments = [];
-    foreach (self::SUMMARY_STATUSES as $status) {
-      if ($tally[$status] > 0) {
-        $segments[] = $status . ' ' . $tally[$status];
-      }
-    }
-
-    if ($segments === []) {
-      return 'No changes.';
-    }
-
-    return ucfirst(implode(', ', $segments)) . '.';
   }
 
 }

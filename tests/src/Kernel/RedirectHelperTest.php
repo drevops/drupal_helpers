@@ -186,6 +186,33 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests deleting redirects by source path in 1 language only.
+   */
+  public function testDeleteBySourceWithLanguage(): void {
+    $this->redirectHelper->create('page', '/target');
+    $this->redirectHelper->create('page', '/target-fr', langcode: 'fr');
+
+    $count = $this->redirectHelper->deleteBySource('page', 'fr');
+
+    $this->assertEquals(1, $count);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
+    $this->assertEmpty($storage->loadByProperties(['redirect_source__path' => 'page', 'language' => 'fr']));
+    $this->assertCount(1, $storage->loadByProperties(['redirect_source__path' => 'page']));
+    $this->assertEquals(0, $this->redirectHelper->deleteBySource('page', 'de'));
+  }
+
+  /**
+   * Tests that deleting by source without a language removes every language.
+   */
+  public function testDeleteBySourceAllLanguages(): void {
+    $this->redirectHelper->create('page', '/target');
+    $this->redirectHelper->create('page', '/target-fr', langcode: 'fr');
+
+    $this->assertEquals(2, $this->redirectHelper->deleteBySource('page'));
+  }
+
+  /**
    * Tests deleting redirects by source path.
    */
   public function testDeleteBySource(): void {

@@ -55,7 +55,8 @@ class Menu extends HelperBase {
    *   links absent from the tree.
    *
    * @return \Drupal\menu_link_content\MenuLinkContentInterface[]
-   *   Array of created, updated or preserved menu link entities.
+   *   Array of created, updated or preserved menu link entities keyed by link
+   *   ID.
    *
    * @throws \InvalidArgumentException
    *   When a link sets 'title', 'link', 'menu_name' or 'parent' as an extra
@@ -94,7 +95,7 @@ class Menu extends HelperBase {
    *   [link ID => TRUE].
    *
    * @return \Drupal\menu_link_content\MenuLinkContentInterface[]
-   *   Reconciled links for this level and its descendants.
+   *   Reconciled links for this level and its descendants, keyed by link ID.
    */
   protected function reconcileMenuTree(string $menu_name, array $tree, ?string $parent_id, string $mode, array $existing, array &$kept): array {
     $storage = $this->entityTypeManager->getStorage('menu_link_content');
@@ -134,18 +135,19 @@ class Menu extends HelperBase {
         $link = $storage->create($values);
         $link->save();
 
-        $this->reporter->created($this->t('Created menu link "@title" in "@menu".', [
+        $this->reporter->created($this->t('Created menu link "@title" (id: @id) in "@menu".', [
           '@title' => $title,
+          '@id' => $link->id(),
           '@menu' => $menu_name,
         ]));
       }
 
-      $links[] = $link;
+      $links[$link->id()] = $link;
       $kept[$link->id()] = TRUE;
 
       if ($children) {
         $plugin_id = 'menu_link_content:' . $link->uuid();
-        $links = array_merge($links, $this->reconcileMenuTree($menu_name, $children, $plugin_id, $mode, $existing, $kept));
+        $links += $this->reconcileMenuTree($menu_name, $children, $plugin_id, $mode, $existing, $kept);
       }
 
       $weight++;
@@ -213,8 +215,9 @@ class Menu extends HelperBase {
 
     $link->save();
 
-    $this->reporter->updated($this->t('Updated menu link "@title" in "@menu".', [
+    $this->reporter->updated($this->t('Updated menu link "@title" (id: @id) in "@menu".', [
       '@title' => $link->getTitle(),
+      '@id' => $link->id(),
       '@menu' => $menu_name,
     ]));
   }
@@ -253,7 +256,7 @@ class Menu extends HelperBase {
    */
   protected function syncDeleteLinks(string $menu_name, array $tree, array $kept): void {
     if ($tree === []) {
-      $this->reporter->skipped($this->t('Refused to delete every link in "@menu" from an empty sync tree; use deleteTree() to clear it intentionally.', [
+      $this->reporter->skipped($this->t('Refused to delete every link in "@menu" from an empty sync tree; use deleteAll() to clear it intentionally.', [
         '@menu' => $menu_name,
       ]), severity: Reporter::SEVERITY_WARNING);
 
@@ -267,8 +270,9 @@ class Menu extends HelperBase {
         continue;
       }
 
-      $this->reporter->deleted($this->t('Deleted menu link "@title" from "@menu".', [
+      $this->reporter->deleted($this->t('Deleted menu link "@title" (id: @id) from "@menu".', [
         '@title' => $link->getTitle(),
+        '@id' => $link->id(),
         '@menu' => $menu_name,
       ]));
       $link->delete();
@@ -373,7 +377,7 @@ class Menu extends HelperBase {
    * Delete all menu links from a menu.
    *
    * @code
-   * Helper::menu()->deleteTree('main');
+   * Helper::menu()->deleteAll('main');
    * @endcode
    *
    * @param string $menu_name
@@ -382,10 +386,63 @@ class Menu extends HelperBase {
    * @return string|null
    *   Status message when finished, or NULL while in progress.
    */
-  public function deleteTree(string $menu_name): ?string {
+  public function deleteAll(string $menu_name): ?string {
     return $this->batchEntity('menu_link_content', NULL, function ($link): void {
       $link->delete();
     }, ['menu_name' => $menu_name], status: Reporter::DELETED);
+  }
+
+  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat, Drupal.Semantics.FunctionTriggerError.TriggerErrorSeeUrlFormat
+
+  /**
+   * Delete all menu links from a menu.
+   *
+   * @param string $menu_name
+   *   Menu machine name.
+   *
+   * @return string|null
+   *   Status message when finished, or NULL while in progress.
+   *
+   * @deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use
+   *   ::deleteAll() instead.
+   *
+   * @see https://github.com/drevops/drupal_helpers#menu
+   */
+  public function deleteTree(string $menu_name): ?string {
+    @trigger_error('Menu::deleteTree() is deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use Menu::deleteAll() instead. See https://github.com/drevops/drupal_helpers#menu', E_USER_DEPRECATED);
+
+    return $this->deleteAll($menu_name);
+  }
+
+  // phpcs:enable Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat, Drupal.Semantics.FunctionTriggerError.TriggerErrorSeeUrlFormat
+
+  /**
+   * Find a menu link by title.
+   *
+   * Returns the first matching menu link.
+   *
+   * @code
+   * $link = Helper::menu()->find('About', 'main');
+   * @endcode
+   *
+   * @param string $title
+   *   Menu link title.
+   * @param string|null $menu_name
+   *   Menu machine name. If NULL, searches all menus.
+   *
+   * @return \Drupal\menu_link_content\MenuLinkContentInterface|null
+   *   Menu link entity or NULL if not found.
+   */
+  public function find(string $title, ?string $menu_name = NULL): ?MenuLinkContentInterface {
+    $properties = ['title' => $title];
+
+    if ($menu_name !== NULL) {
+      $properties['menu_name'] = $menu_name;
+    }
+
+    $links = $this->entityTypeManager->getStorage('menu_link_content')->loadByProperties($properties);
+
+    return $links ? reset($links) : NULL;
   }
 
   /**
@@ -423,16 +480,17 @@ class Menu extends HelperBase {
    *
    * @param string $menu_name
    *   Menu machine name.
-   * @param array $find_properties
-   *   Properties to find the existing link.
+   * @param array $properties
+   *   Properties to find the existing link (e.g., ['title' => 'About']).
    * @param array $updates
-   *   Field values to update on the found link.
+   *   Field values to update on the found link. A 'path' key sets the link
+   *   URI.
    *
    * @return \Drupal\menu_link_content\MenuLinkContentInterface|null
    *   Updated link or NULL if not found.
    */
-  public function updateItem(string $menu_name, array $find_properties, array $updates): ?MenuLinkContentInterface {
-    $link = $this->findItem($menu_name, $find_properties);
+  public function updateItem(string $menu_name, array $properties, array $updates): ?MenuLinkContentInterface {
+    $link = $this->findItem($menu_name, $properties);
 
     if (!$link instanceof MenuLinkContentInterface) {
       $this->reporter->skipped($this->t('Menu link not found in "@menu" - skipped update.', [
@@ -453,8 +511,9 @@ class Menu extends HelperBase {
 
     $link->save();
 
-    $this->reporter->updated($this->t('Updated menu link "@title" in "@menu".', [
+    $this->reporter->updated($this->t('Updated menu link "@title" (id: @id) in "@menu".', [
       '@title' => $link->getTitle(),
+      '@id' => $link->id(),
       '@menu' => $menu_name,
     ]));
 

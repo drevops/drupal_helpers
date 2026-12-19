@@ -448,4 +448,72 @@ class Term extends HelperBase {
     return $terms ? reset($terms) : NULL;
   }
 
+  /**
+   * Find a term by properties.
+   *
+   * @code
+   * $term = Helper::term()->findItem('tags', ['name' => 'News']);
+   * @endcode
+   *
+   * @param string $vocabulary
+   *   Vocabulary machine name.
+   * @param array $properties
+   *   Properties to match (e.g., ['name' => 'News']).
+   *
+   * @return \Drupal\taxonomy\TermInterface|null
+   *   First matching term or NULL.
+   */
+  public function findItem(string $vocabulary, array $properties): ?TermInterface {
+    $properties['vid'] = $vocabulary;
+    $terms = $this->entityTypeManager->getStorage('taxonomy_term')->loadByProperties($properties);
+
+    return $terms ? reset($terms) : NULL;
+  }
+
+  /**
+   * Update properties on an existing term found by properties.
+   *
+   * @code
+   * Helper::term()->updateItem('tags', ['name' => 'News'], [
+   *   'name' => 'Latest news',
+   *   'weight' => 5,
+   * ]);
+   * @endcode
+   *
+   * @param string $vocabulary
+   *   Vocabulary machine name.
+   * @param array $properties
+   *   Properties to find the existing term (e.g., ['name' => 'News']).
+   * @param array $updates
+   *   Field values to update on the found term.
+   *
+   * @return \Drupal\taxonomy\TermInterface|null
+   *   Updated term or NULL if not found.
+   */
+  public function updateItem(string $vocabulary, array $properties, array $updates): ?TermInterface {
+    $term = $this->findItem($vocabulary, $properties);
+
+    if (!$term instanceof TermInterface) {
+      $this->reporter->skipped($this->t('Term not found in "@vocabulary" - skipped update.', [
+        '@vocabulary' => $vocabulary,
+      ]), severity: Reporter::SEVERITY_WARNING);
+
+      return NULL;
+    }
+
+    foreach ($updates as $field => $value) {
+      $term->set($field, $value);
+    }
+
+    $term->save();
+
+    $this->reporter->updated($this->t('Updated term "@name" (tid: @tid) in "@vocabulary".', [
+      '@name' => $term->getName(),
+      '@tid' => $term->id(),
+      '@vocabulary' => $vocabulary,
+    ]));
+
+    return $term;
+  }
+
 }

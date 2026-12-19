@@ -590,6 +590,67 @@ class TermHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests finding a term by properties within a vocabulary.
+   */
+  public function testFindItem(): void {
+    $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary')->create(['vid' => 'topics', 'name' => 'Topics'])->save();
+    $this->termHelper->createTree('tags', ['News', 'Events']);
+    $this->termHelper->createTree('topics', ['News']);
+
+    $term = $this->termHelper->findItem('tags', ['name' => 'News']);
+
+    $this->assertInstanceOf(TermInterface::class, $term);
+    $this->assertEquals('News', $term->getName());
+    $this->assertEquals('tags', $term->bundle());
+    $this->assertNull($this->termHelper->findItem('topics', ['name' => 'Events']));
+  }
+
+  /**
+   * Tests that the vocabulary argument overrides a 'vid' property.
+   */
+  public function testFindItemVocabularyWins(): void {
+    $this->termHelper->createTree('tags', ['News']);
+
+    $this->assertNull($this->termHelper->findItem('missing', ['name' => 'News', 'vid' => 'tags']));
+  }
+
+  /**
+   * Tests updating properties on an existing term.
+   */
+  public function testUpdateItem(): void {
+    $this->termHelper->createTree('tags', ['News', 'Events']);
+
+    $updated = $this->termHelper->updateItem('tags', ['name' => 'News'], [
+      'name' => 'Latest news',
+      'weight' => 10,
+    ]);
+
+    $this->assertInstanceOf(TermInterface::class, $updated);
+    $this->assertEquals('Latest news', $updated->getName());
+    $this->assertEquals(10, $updated->getWeight());
+
+    $reloaded = $this->termHelper->find('Latest news', 'tags');
+    $this->assertInstanceOf(TermInterface::class, $reloaded);
+    $this->assertEquals($updated->id(), $reloaded->id());
+    $this->assertNull($this->termHelper->find('News', 'tags'));
+
+    $messages = implode("\n", $this->messengerMessages('status'));
+    $this->assertStringContainsString(sprintf('Updated term "Latest news" (tid: %s) in "tags".', $updated->id()), $messages);
+  }
+
+  /**
+   * Tests updating a non-existent term returns NULL and warns.
+   */
+  public function testUpdateItemNotFound(): void {
+    $result = $this->termHelper->updateItem('tags', ['name' => 'Ghost'], ['weight' => 5]);
+
+    $this->assertNull($result);
+
+    $messages = implode("\n", $this->messengerMessages('warning'));
+    $this->assertStringContainsString('Term not found in "tags" - skipped update.', $messages);
+  }
+
+  /**
    * Map term names in a vocabulary to their IDs, ordered by name.
    *
    * @param string $vocabulary

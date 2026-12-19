@@ -43,17 +43,20 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I3 The facade throws before returning a helper whose required modules aren't installed. Enforced: `src/Helper.php` `checkModules()`, called with each helper's `requiredModules()` and with `locale` for `translation()`.
   - I15 `Entity::deleteAll('user')` keeps the anonymous account (uid 0) and the administrator account (uid 1). Enforced: `src/Helpers/Entity.php` `deleteAll()`.
   - I16 `User::create()` returns an existing account only when both its username and its email match, and throws when another account shares only 1 of them. Enforced: `src/Helpers/User.php` `create()`.
-  - I17 Each batched call in a hook keeps its own state in the sandbox, matched by its position among the hook's batched calls, so 1 call never processes another call's items. This relies on the runner unsetting `#finished` after each invocation, as core and Drush do, and on the hook making its batched calls in the same order each time. Enforced: `src/Traits/BatchTrait.php` `batch()`.- sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
+  - I17 Each batched call in a hook keeps its own state in the sandbox, matched by its position among the hook's batched calls, so 1 call never processes another call's items. This relies on the runner unsetting `#finished` after each invocation, as core and Drush do, and on the hook making its batched calls in the same order each time. Enforced: `src/Traits/BatchTrait.php` `batch()`.
+- sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
-- paths: `src/Traits/CsvTrait.php`, `src/Helpers/Redirect.php`, `src/Helpers/Alias.php`
+- paths: `src/Traits/CsvTrait.php`, `src/Traits/CsvBatchTrait.php`, `src/Helpers/Redirect.php`, `src/Helpers/Alias.php`
 - reached by: P2, with file content from wherever P2 got it
-- input: CSV rows of sources, targets, status codes and languages; export file paths
+- input: CSV rows of sources, targets, status codes, system paths, aliases and languages; export file paths
 - invariants:
   - I4 An unreadable or missing CSV file throws before any row is processed. Enforced: `src/Traits/CsvTrait.php` `readCsvRows()`.
-  - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Helpers/Redirect.php` (each `$this->t()` call).
+  - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Traits/CsvBatchTrait.php` `batchCsv()`, and each `$this->t()` call in `src/Helpers/Redirect.php` and `src/Helpers/Alias.php`.
   - I18 A CSV redirect row saves only with status code 301, 302, 303, 307 or 308. Enforced: `src/Helpers/Redirect.php` `parseStatusCode()`.
-- sinks: redirect and path alias entity saves and deletes, the export file write
+- sinks: redirect and path alias entity saves and deletes, the export file writes to a path P2 names
+  - `Redirect::deleteFromCsv()` and `Alias::deleteFromCsv()` match by path and language. An empty language column matches `und` only.
+  - `Alias::importFromCsv()` renames the existing alias of each path and language the CSV names. It fails a row whose alias another path already uses.
 
 ### S3 Config and module operations
 - paths: `src/Helpers/Config.php`, `src/Helpers/Module.php`
