@@ -162,7 +162,7 @@ class HelperFacadeTest extends KernelTestBase {
       ];
     });
 
-    $this->assertSame(['Processed 3 numbers.', 'Processed 3 taxonomy_term entities.'], $results);
+    $this->assertSame(['Numbers: processed 3.', 'Taxonomy_term entities: processed 3.'], $results);
     $this->assertSame(3, $this->batchInvocations);
     $this->assertSame([1, 2, 3], $processed);
     $this->assertSame([], Helper::term()->exportTree('tags'));

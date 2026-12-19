@@ -62,10 +62,12 @@ class Field extends HelperBase {
    *   The created field instance, or the existing one when it already exists.
    *
    * @throws \InvalidArgumentException
-   *   When the 'type' setting is missing, or conflicts with an existing field
-   *   instance or storage of a different type.
+   *   When the entity type does not exist, the 'type' setting is missing, or
+   *   the type conflicts with an existing field instance or storage.
    */
   public function create(string $entity_type, string $bundle, string $field_name, array $settings): FieldConfigInterface {
+    $this->assertEntityType($entity_type);
+
     if (!isset($settings['type'])) {
       throw new \InvalidArgumentException(sprintf('The "type" setting is required to create field "%s".', $field_name));
     }
@@ -77,10 +79,10 @@ class Field extends HelperBase {
 
     if ($instance instanceof FieldConfigInterface) {
       if ($instance->getType() !== $settings['type']) {
-        throw new \InvalidArgumentException(sprintf('Field "%s" already exists on %s.%s with type "%s" and cannot be created as "%s".', $field_name, $entity_type, $bundle, $instance->getType(), $settings['type']));
+        throw new \InvalidArgumentException(sprintf('Field "%s" already exists on "%s.%s" with type "%s" and cannot be created as "%s".', $field_name, $entity_type, $bundle, $instance->getType(), $settings['type']));
       }
 
-      $this->reporter->skipped($this->t('Field "@field" already exists on @entity_type.@bundle - skipped.', [
+      $this->reporter->skipped($this->t('Field "@field" already exists on "@entity_type.@bundle" - skipped.', [
         '@field' => $field_name,
         '@entity_type' => $entity_type,
         '@bundle' => $bundle,
@@ -93,7 +95,7 @@ class Field extends HelperBase {
     $instance = $this->createInstance($entity_type, $bundle, $field_name, $settings);
     $this->setDisplayDefaults($entity_type, $bundle, $field_name, $settings);
 
-    $this->reporter->created($this->t('Created field "@field" on @entity_type.@bundle.', [
+    $this->reporter->created($this->t('Created field "@field" on "@entity_type.@bundle".', [
       '@field' => $field_name,
       '@entity_type' => $entity_type,
       '@bundle' => $bundle,
@@ -107,31 +109,40 @@ class Field extends HelperBase {
    *
    * Each bundle gets a field instance on the shared storage, and the field
    * type's default widget and formatter are set on its displays. Bundles that
-   * already have the instance are skipped.
+   * already have the instance are skipped. A missing field storage is skipped
+   * with a warning.
    *
    * @code
-   * Helper::field()->attachToBundles('field_subtitle', 'node', ['page', 'landing']);
+   * Helper::field()->attachToBundles('node', ['page', 'landing'], 'field_subtitle');
    * @endcode
    *
-   * @param string $field_name
-   *   Machine name of an existing field storage.
    * @param string $entity_type
    *   Entity type ID the storage belongs to.
    * @param string[] $bundles
    *   Bundle machine names to attach the field to.
+   * @param string $field_name
+   *   Machine name of an existing field storage.
    *
    * @return \Drupal\field\FieldConfigInterface[]
-   *   The field instances keyed by bundle.
+   *   The field instances keyed by bundle, or an empty array when the field
+   *   storage does not exist.
    *
    * @throws \InvalidArgumentException
-   *   When the field storage does not exist.
+   *   When the entity type does not exist.
    */
-  public function attachToBundles(string $field_name, string $entity_type, array $bundles): array {
+  public function attachToBundles(string $entity_type, array $bundles, string $field_name): array {
+    $this->assertEntityType($entity_type);
+
     /** @var \Drupal\field\FieldStorageConfigInterface|null $field_storage */
     $field_storage = $this->entityTypeManager->getStorage('field_storage_config')->load($entity_type . '.' . $field_name);
 
     if (!$field_storage instanceof FieldStorageConfigInterface) {
-      throw new \InvalidArgumentException(sprintf('Field storage "%s.%s" does not exist; create it before attaching to bundles.', $entity_type, $field_name));
+      $this->reporter->skipped($this->t('Field storage "@entity_type.@field" not found - skipped.', [
+        '@entity_type' => $entity_type,
+        '@field' => $field_name,
+      ]), severity: Reporter::SEVERITY_WARNING);
+
+      return [];
     }
 
     $instances = [];
@@ -144,78 +155,66 @@ class Field extends HelperBase {
   }
 
   /**
-   * Delete a field from all entity bundles and purge its data.
-   *
-   * Without an entity type, the field storage is deleted on every entity type
-   * that has a field with this name.
+   * Delete a field from every bundle of an entity type and purge its data.
    *
    * @code
-   * Helper::field()->delete('field_subtitle');
-   * // Only the storage on nodes:
-   * Helper::field()->delete('field_subtitle', 'node');
+   * Helper::field()->delete('node', 'field_subtitle');
    * @endcode
    *
+   * @param string $entity_type
+   *   Entity type ID whose field storage to delete.
    * @param string $field_name
-   *   Machine name of the field, or a storage ID such as
-   *   'node.field_subtitle'.
-   * @param string|null $entity_type
-   *   Entity type ID whose field storage to delete, or NULL for every entity
-   *   type.
+   *   Machine name of the field.
+   *
+   * @throws \InvalidArgumentException
+   *   When the entity type does not exist.
    */
-  public function delete(string $field_name, ?string $entity_type = NULL): void {
-    // A storage config ID is "entity_type.field_name", and a field name cannot
-    // contain a dot.
-    if ($entity_type === NULL && str_contains($field_name, '.')) {
-      [$entity_type, $field_name] = explode('.', $field_name, 2);
-    }
+  public function delete(string $entity_type, string $field_name): void {
+    $this->assertEntityType($entity_type);
 
-    $properties = ['field_name' => $field_name];
+    /** @var \Drupal\field\FieldStorageConfigInterface|null $field_storage */
+    $field_storage = $this->entityTypeManager->getStorage('field_storage_config')->load($entity_type . '.' . $field_name);
 
-    if ($entity_type !== NULL) {
-      $properties['entity_type'] = $entity_type;
-    }
-
-    /** @var \Drupal\field\FieldStorageConfigInterface[] $field_storages */
-    $field_storages = $this->entityTypeManager->getStorage('field_storage_config')->loadByProperties($properties);
-
-    if ($field_storages === []) {
-      $this->reporter->skipped($this->t('Field storage "@field" not found - skipped.', [
-        '@field' => $entity_type === NULL ? $field_name : $entity_type . '.' . $field_name,
+    if (!$field_storage instanceof FieldStorageConfigInterface) {
+      $this->reporter->skipped($this->t('Field storage "@entity_type.@field" not found - skipped.', [
+        '@entity_type' => $entity_type,
+        '@field' => $field_name,
       ]), severity: Reporter::SEVERITY_WARNING);
 
       return;
     }
 
-    foreach ($field_storages as $field_storage) {
-      // Deleting the storage automatically cascades to all field instances
-      // via the config dependency system (ConfigEntityBase::preDelete).
-      $field_storage->delete();
-    }
-
+    // Deleting the storage cascades to every field instance through the config
+    // dependency system (ConfigEntityBase::preDelete).
+    $field_storage->delete();
     $this->purge();
 
-    foreach ($field_storages as $field_storage) {
-      $this->reporter->deleted($this->t('Deleted field storage "@field" and purged data.', [
-        '@field' => $field_storage->id(),
-      ]));
-    }
+    $this->reporter->deleted($this->t('Deleted field storage "@entity_type.@field" and purged data.', [
+      '@entity_type' => $entity_type,
+      '@field' => $field_name,
+    ]));
   }
 
   /**
    * Delete a field instance from a specific entity bundle.
    *
    * @code
-   * Helper::field()->deleteInstance('field_subtitle', 'node', 'article');
+   * Helper::field()->deleteInstance('node', 'article', 'field_subtitle');
    * @endcode
    *
-   * @param string $field_name
-   *   Machine name of the field.
    * @param string $entity_type
    *   Entity type ID.
    * @param string $bundle
    *   Bundle machine name.
+   * @param string $field_name
+   *   Machine name of the field.
+   *
+   * @throws \InvalidArgumentException
+   *   When the entity type does not exist.
    */
-  public function deleteInstance(string $field_name, string $entity_type, string $bundle): void {
+  public function deleteInstance(string $entity_type, string $bundle, string $field_name): void {
+    $this->assertEntityType($entity_type);
+
     $field_config_storage = $this->entityTypeManager->getStorage('field_config');
     $id = $entity_type . '.' . $bundle . '.' . $field_name;
 
@@ -223,7 +222,7 @@ class Field extends HelperBase {
     $field_config = $field_config_storage->load($id);
 
     if ($field_config === NULL) {
-      $this->reporter->skipped($this->t('Field instance "@field" not found on @entity_type.@bundle - skipped.', [
+      $this->reporter->skipped($this->t('Field instance "@field" not found on "@entity_type.@bundle" - skipped.', [
         '@field' => $field_name,
         '@entity_type' => $entity_type,
         '@bundle' => $bundle,
@@ -235,7 +234,7 @@ class Field extends HelperBase {
     $field_config->delete();
     $this->purge();
 
-    $this->reporter->deleted($this->t('Deleted field instance "@field" from @entity_type.@bundle.', [
+    $this->reporter->deleted($this->t('Deleted field instance "@field" from "@entity_type.@bundle".', [
       '@field' => $field_name,
       '@entity_type' => $entity_type,
       '@bundle' => $bundle,
@@ -353,6 +352,24 @@ class Field extends HelperBase {
   protected function setDisplayDefaults(string $entity_type, string $bundle, string $field_name, array $settings): void {
     $this->display->setFormComponent($entity_type, $bundle, 'default', $field_name, $settings['widget'] ?? []);
     $this->display->setViewComponent($entity_type, $bundle, 'default', $field_name, $settings['formatter'] ?? []);
+  }
+
+  /**
+   * Assert that an entity type is defined.
+   *
+   * A field name passed in the entity type position fails here instead of
+   * loading a config ID that matches nothing.
+   *
+   * @param string $entity_type
+   *   Entity type ID.
+   *
+   * @throws \InvalidArgumentException
+   *   When the entity type does not exist.
+   */
+  protected function assertEntityType(string $entity_type): void {
+    if (!$this->entityTypeManager->hasDefinition($entity_type)) {
+      throw new \InvalidArgumentException(sprintf('Entity type "%s" does not exist.', $entity_type));
+    }
   }
 
   /**

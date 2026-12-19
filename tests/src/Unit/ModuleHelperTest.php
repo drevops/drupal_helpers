@@ -124,7 +124,7 @@ class ModuleHelperTest extends TestCase {
 
     $result = $this->createModule()->install('foo');
 
-    $this->assertStringContainsString('already enabled', $result);
+    $this->assertStringContainsString('Module "foo" is already installed - skipped.', $result);
   }
 
   /**
@@ -135,7 +135,7 @@ class ModuleHelperTest extends TestCase {
     $this->moduleExtensionList->method('exists')->with('foo')->willReturn(FALSE);
 
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage("Module 'foo' cannot be installed because its code could not be found.");
+    $this->expectExceptionMessage('Module "foo" cannot be installed because its code could not be found.');
 
     $this->createModule()->install('foo');
   }
@@ -149,7 +149,7 @@ class ModuleHelperTest extends TestCase {
     $this->moduleInstaller->method('install')->willThrowException(new MissingDependencyException('missing bar'));
 
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage("Module 'foo' or one of its dependencies could not be resolved: missing bar");
+    $this->expectExceptionMessage('Module "foo" or one of its dependencies could not be resolved: missing bar');
 
     $this->createModule()->install('foo');
   }
@@ -176,7 +176,7 @@ class ModuleHelperTest extends TestCase {
    */
   public static function dataProviderInstallSuccess(): array {
     return [
-      'no dependencies' => [['foo' => 0], "Installed module 'foo'."],
+      'no dependencies' => [['foo' => 0], 'Installed module "foo".'],
       'with dependencies' => [['foo' => 0, 'bar' => 0, 'baz' => 0], 'and its dependencies: bar, baz'],
     ];
   }
@@ -190,7 +190,7 @@ class ModuleHelperTest extends TestCase {
 
     $result = $this->createModule()->uninstall('foo');
 
-    $this->assertStringContainsString('already uninstalled', $result);
+    $this->assertStringContainsString('Module "foo" is already uninstalled - skipped.', $result);
   }
 
   /**
@@ -215,7 +215,7 @@ class ModuleHelperTest extends TestCase {
    */
   public static function dataProviderUninstallSuccess(): array {
     return [
-      'no dependents' => [['foo' => 0], [], "Uninstalled module 'foo'."],
+      'no dependents' => [['foo' => 0], [], 'Uninstalled module "foo".'],
       'with dependents' => [['foo' => 0, 'dep' => 0], [], 'and its dependents: dep'],
     ];
   }
@@ -229,7 +229,7 @@ class ModuleHelperTest extends TestCase {
     $this->moduleInstaller->method('uninstall')->with(['foo'])->willReturn(FALSE);
 
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage("Module 'foo' could not be uninstalled because a required dependent module is missing.");
+    $this->expectExceptionMessage('Module "foo" could not be uninstalled because a required dependent module is missing.');
 
     $this->createModule()->uninstall('foo');
   }
@@ -280,7 +280,7 @@ class ModuleHelperTest extends TestCase {
     });
 
     $this->assertSame('ghost', $called);
-    $this->assertStringContainsString("Force-removed orphaned module 'ghost'", $result);
+    $this->assertStringContainsString('Force-removed orphaned module "ghost"', $result);
   }
 
   /**
@@ -308,7 +308,7 @@ class ModuleHelperTest extends TestCase {
 
     $result = $module->uninstall('ghost');
 
-    $this->assertStringContainsString("Force-removed orphaned module 'ghost'", $result);
+    $this->assertStringContainsString('Force-removed orphaned module "ghost"', $result);
   }
 
   /**

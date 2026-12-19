@@ -502,7 +502,7 @@ class TermHelperTest extends KernelTestBase {
 
     $result = $this->termHelper->deleteAll('tags');
 
-    $this->assertSame('Processed 3 taxonomy_term entities.', $result);
+    $this->assertSame('Taxonomy_term entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $remaining = $storage->loadByProperties(['vid' => 'tags']);
@@ -528,7 +528,7 @@ class TermHelperTest extends KernelTestBase {
     }, status: Reporter::DELETED);
 
     $this->assertSame(['Finance', 'Operations'], $deleted);
-    $this->assertSame('Processed 2 taxonomy_term entities, 2 skipped.', $result);
+    $this->assertSame('Taxonomy_term entities: processed 2, skipped 2.', $result);
     $this->assertSame(2, $this->reporter()->count(Reporter::DELETED));
     $this->assertSame(2, $this->reporter()->count(Reporter::SKIPPED));
     $this->assertSame([], $this->termHelper->exportTree('tags'));
@@ -549,7 +549,7 @@ class TermHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::term($sandbox)->deleteAll('tags'));
 
-    $this->assertSame('Processed 125 taxonomy_term entities.', $result);
+    $this->assertSame('Taxonomy_term entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
@@ -647,7 +647,7 @@ class TermHelperTest extends KernelTestBase {
     $this->assertNull($result);
 
     $messages = implode("\n", $this->messengerMessages('warning'));
-    $this->assertStringContainsString('Term not found in "tags" - skipped update.', $messages);
+    $this->assertStringContainsString('Term not found in "tags" - skipped.', $messages);
   }
 
   /**

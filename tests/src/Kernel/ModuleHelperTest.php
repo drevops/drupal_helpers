@@ -43,7 +43,7 @@ class ModuleHelperTest extends KernelTestBase {
     $result = Helper::module()->install('drupal_helpers_test');
 
     $this->assertTrue($this->moduleHandler()->moduleExists('drupal_helpers_test'));
-    $this->assertStringContainsString("Installed module 'drupal_helpers_test'", $result);
+    $this->assertStringContainsString('Installed module "drupal_helpers_test"', $result);
   }
 
   /**
@@ -65,7 +65,7 @@ class ModuleHelperTest extends KernelTestBase {
 
     $result = Helper::module()->install('drupal_helpers_test');
 
-    $this->assertStringContainsString('already enabled', $result);
+    $this->assertStringContainsString('is already installed - skipped.', $result);
   }
 
   /**
@@ -73,7 +73,7 @@ class ModuleHelperTest extends KernelTestBase {
    */
   public function testInstallMissingModuleThrows(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage("Module 'drupal_helpers_nonexistent' cannot be installed because its code could not be found.");
+    $this->expectExceptionMessage('Module "drupal_helpers_nonexistent" cannot be installed because its code could not be found.');
 
     Helper::module()->install('drupal_helpers_nonexistent');
   }
@@ -98,7 +98,7 @@ class ModuleHelperTest extends KernelTestBase {
     $result = Helper::module()->uninstall('drupal_helpers_test');
 
     $this->assertFalse($this->moduleHandler()->moduleExists('drupal_helpers_test'));
-    $this->assertStringContainsString("Uninstalled module 'drupal_helpers_test'", $result);
+    $this->assertStringContainsString('Uninstalled module "drupal_helpers_test"', $result);
   }
 
   /**
@@ -107,7 +107,7 @@ class ModuleHelperTest extends KernelTestBase {
   public function testUninstallAlreadyAbsent(): void {
     $result = Helper::module()->uninstall('drupal_helpers_test');
 
-    $this->assertStringContainsString('already uninstalled', $result);
+    $this->assertStringContainsString('is already uninstalled - skipped.', $result);
   }
 
   /**
@@ -156,7 +156,7 @@ class ModuleHelperTest extends KernelTestBase {
     $this->assertSame('ghost_module', $this->container->get('state')->get('ghost_module_removed'));
     $this->assertFalse($this->container->get('database')->schema()->tableExists('ghost_module_data'));
 
-    $this->assertStringContainsString("Force-removed orphaned module 'ghost_module'", $result);
+    $this->assertStringContainsString('Force-removed orphaned module "ghost_module"', $result);
   }
 
   /**
@@ -169,7 +169,7 @@ class ModuleHelperTest extends KernelTestBase {
 
     $this->assertArrayNotHasKey('ghost_module', $this->installedModules());
     $this->assertSame(UpdateHookRegistry::SCHEMA_UNINSTALLED, $this->updateHookRegistry()->getInstalledVersion('ghost_module'));
-    $this->assertStringContainsString("Force-removed orphaned module 'ghost_module'", $result);
+    $this->assertStringContainsString('Force-removed orphaned module "ghost_module"', $result);
   }
 
   /**

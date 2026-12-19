@@ -66,7 +66,7 @@ class RoleHelperTest extends KernelTestBase {
 
     $this->assertEquals($first->id(), $second->id());
     $this->assertEquals('Editor', $this->loadRole('editor')->label());
-    $this->assertStatusMessageContains('already exists');
+    $this->assertMessageContains('status', 'Role "editor" already exists - skipped.');
   }
 
   /**
@@ -81,13 +81,13 @@ class RoleHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that deleting an absent role is a no-op.
+   * Tests that deleting an absent role warns and skips.
    */
   public function testDeleteAbsent(): void {
     $this->roleHelper->delete('ghost');
 
     $this->assertNull($this->loadRole('ghost'));
-    $this->assertStatusMessageContains('does not exist');
+    $this->assertMessageContains('warning', 'Role "ghost" not found - skipped.');
   }
 
   /**
@@ -114,7 +114,7 @@ class RoleHelperTest extends KernelTestBase {
       $this->fail('Expected an InvalidArgumentException.');
     }
     catch (\InvalidArgumentException $exception) {
-      $this->assertStringContainsString('Unknown permission(s): not a real permission', $exception->getMessage());
+      $this->assertStringContainsString('Unknown permission: not a real permission.', $exception->getMessage());
     }
 
     // The valid permission from the same call is not persisted either.
@@ -124,13 +124,13 @@ class RoleHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that granting to a missing role throws.
+   * Tests that granting to a missing role warns and returns NULL.
    */
   public function testGrantRoleNotFound(): void {
-    $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('Role "ghost" does not exist.');
+    $this->assertNull($this->roleHelper->grantPermissions('ghost', ['administer users']));
 
-    $this->roleHelper->grantPermissions('ghost', ['administer users']);
+    $this->assertNull($this->loadRole('ghost'));
+    $this->assertMessageContains('warning', 'Role "ghost" not found - skipped.');
   }
 
   /**
@@ -155,17 +155,18 @@ class RoleHelperTest extends KernelTestBase {
 
     $role = $this->roleHelper->revokePermissions('editor', ['not a real permission']);
 
+    $this->assertInstanceOf(RoleInterface::class, $role);
     $this->assertFalse($role->hasPermission('not a real permission'));
+    $this->assertMessageContains('status', 'Revoked 1 permission from role "editor".');
   }
 
   /**
-   * Tests that revoking from a missing role throws.
+   * Tests that revoking from a missing role warns and returns NULL.
    */
   public function testRevokeRoleNotFound(): void {
-    $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('Role "ghost" does not exist.');
+    $this->assertNull($this->roleHelper->revokePermissions('ghost', ['administer users']));
 
-    $this->roleHelper->revokePermissions('ghost', ['administer users']);
+    $this->assertMessageContains('warning', 'Role "ghost" not found - skipped.');
   }
 
   /**
@@ -185,13 +186,15 @@ class RoleHelperTest extends KernelTestBase {
   }
 
   /**
-   * Assert that a status message containing the given text was set.
+   * Assert that a message of a type containing the given text was set.
    *
+   * @param string $type
+   *   Messenger message type, such as 'status' or 'warning'.
    * @param string $needle
-   *   Substring to search for across all status messages.
+   *   Substring to search for across all messages of the type.
    */
-  protected function assertStatusMessageContains(string $needle): void {
-    $messages = $this->container->get('messenger')->messagesByType('status');
+  protected function assertMessageContains(string $type, string $needle): void {
+    $messages = $this->container->get('messenger')->messagesByType($type);
     $combined = implode("\n", array_map(strval(...), $messages));
 
     $this->assertStringContainsString($needle, $combined);

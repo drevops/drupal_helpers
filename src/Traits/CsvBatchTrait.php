@@ -121,14 +121,14 @@ trait CsvBatchTrait {
    * @return string
    *   The trimmed column value.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If the trimmed value is empty.
    */
   protected function requireColumn(array $row, string $column, string $message): string {
     $value = trim((string) ($row[$column] ?? ''));
 
     if ($value === '') {
-      throw new \RuntimeException($message);
+      throw new \InvalidArgumentException($message);
     }
 
     return $value;
@@ -179,14 +179,14 @@ trait CsvBatchTrait {
     $ids = array_values($storage->getQuery()->accessCheck(FALSE)->sort($id_key)->execute());
 
     if (!is_writable(dirname($file_path))) {
-      throw new \RuntimeException(sprintf('Cannot write CSV file: %s', $file_path));
+      throw new \RuntimeException(sprintf('Cannot write CSV file "%s".', $file_path));
     }
 
     $handle = fopen($file_path, 'w');
 
     // @codeCoverageIgnoreStart
     if ($handle === FALSE) {
-      throw new \RuntimeException(sprintf('Cannot open CSV file for writing: %s', $file_path));
+      throw new \RuntimeException(sprintf('Cannot open CSV file "%s" for writing.', $file_path));
     }
     // @codeCoverageIgnoreEnd
     $count = 0;
@@ -203,7 +203,7 @@ trait CsvBatchTrait {
         if (fputcsv($handle, $row, escape: '\\') === FALSE) {
           fclose($handle);
 
-          throw new \RuntimeException(sprintf('Cannot write to CSV file: %s', $file_path));
+          throw new \RuntimeException(sprintf('Cannot write to CSV file "%s".', $file_path));
         }
         // @codeCoverageIgnoreEnd
         $count++;
@@ -214,12 +214,12 @@ trait CsvBatchTrait {
 
     // @codeCoverageIgnoreStart
     if (!fclose($handle)) {
-      throw new \RuntimeException(sprintf('Cannot close CSV file: %s', $file_path));
+      throw new \RuntimeException(sprintf('Cannot close CSV file "%s".', $file_path));
     }
     // @codeCoverageIgnoreEnd
-    $message = $this->t('Exported @count @label to @file.', [
+    $message = $this->t('@label: exported @count to "@file".', [
+      '@label' => ucfirst($label),
       '@count' => $count,
-      '@label' => $label,
       '@file' => $file_path,
     ]);
     $this->getReporter()->message($message);

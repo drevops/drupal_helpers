@@ -531,7 +531,7 @@ class MenuHelperTest extends KernelTestBase {
 
     $result = $this->menuHelper->deleteAll('main');
 
-    $this->assertSame('Processed 3 menu_link_content entities.', $result);
+    $this->assertSame('Menu_link_content entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $remaining = $storage->loadByProperties(['menu_name' => 'main']);
@@ -553,7 +553,7 @@ class MenuHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::menu($sandbox)->deleteAll('main'));
 
-    $this->assertSame('Processed 125 menu_link_content entities.', $result);
+    $this->assertSame('Menu_link_content entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
@@ -678,7 +678,7 @@ class MenuHelperTest extends KernelTestBase {
     ]);
 
     $this->assertNull($result);
-    $this->assertSame(['Menu link not found in "main" - skipped update.'], $this->messengerMessages('warning'));
+    $this->assertSame(['Menu link not found in "main" - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**

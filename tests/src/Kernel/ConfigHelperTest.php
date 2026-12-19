@@ -86,7 +86,7 @@ class ConfigHelperTest extends KernelTestBase {
   public function testDeleteNonExistent(): void {
     $this->configHelper->delete('drupal_helpers.nonexistent');
 
-    $this->assertSame(['Config "drupal_helpers.nonexistent" does not exist - skipped.'], $this->messengerMessages('warning'));
+    $this->assertSame(['Config "drupal_helpers.nonexistent" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -103,14 +103,15 @@ class ConfigHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests importing a missing config file produces an error message.
+   * Tests that importing a missing config file throws.
    */
   public function testImportMissingFile(): void {
-    $this->configHelper->import('drupal_helpers', 'drupal_helpers.does_not_exist');
-
     $path = $this->container->get('extension.list.module')->getPath('drupal_helpers') . '/config/install/drupal_helpers.does_not_exist.yml';
-    $this->assertSame([sprintf('Config file "%s" not found.', $path)], $this->messengerMessages('error'));
-    $this->assertSame(1, $this->reporter()->count(Reporter::FAILED));
+
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage(sprintf('Config file "%s" not found.', $path));
+
+    $this->configHelper->import('drupal_helpers', 'drupal_helpers.does_not_exist');
   }
 
   /**

@@ -97,7 +97,7 @@ class Translation {
    */
   protected function stringStorage(): StringStorageInterface {
     if (!$this->stringStorage instanceof StringStorageInterface) {
-      throw new \RuntimeException('The "locale.storage" service is required; enable the locale module.');
+      throw new \RuntimeException('The "locale.storage" service is unavailable; install the "locale" module.');
     }
 
     return $this->stringStorage;

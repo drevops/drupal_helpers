@@ -210,6 +210,7 @@ class RedirectHelperTest extends KernelTestBase {
     $this->redirectHelper->create('page', '/target-fr', langcode: 'fr');
 
     $this->assertEquals(2, $this->redirectHelper->deleteBySource('page'));
+    $this->assertContains([Reporter::DELETED, 'Deleted 2 redirects from "page".'], $this->reportedMessages());
   }
 
   /**
@@ -222,6 +223,7 @@ class RedirectHelperTest extends KernelTestBase {
     $count = $this->redirectHelper->deleteBySource('delete-me');
 
     $this->assertEquals(1, $count);
+    $this->assertContains([Reporter::DELETED, 'Deleted 1 redirect from "delete-me".'], $this->reportedMessages());
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $remaining = $storage->loadByProperties(['redirect_source__path' => 'delete-me']);
@@ -232,12 +234,14 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests deleting a non-existent source returns 0.
+   * Tests that deleting a non-existent source warns and returns 0.
    */
   public function testDeleteBySourceNotFound(): void {
     $count = $this->redirectHelper->deleteBySource('nonexistent-path');
 
     $this->assertEquals(0, $count);
+    $this->assertSame(['Redirect from "nonexistent-path" not found - skipped.'], $this->messengerMessages('warning'));
+    $this->assertSame(1, $this->reporter()->count(Reporter::SKIPPED));
   }
 
   /**
@@ -250,7 +254,7 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->deleteAll();
 
-    $this->assertSame('Processed 3 redirect entities.', $result);
+    $this->assertSame('Redirect entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $all = $storage->loadMultiple();
@@ -271,7 +275,7 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::redirect($sandbox, 50)->deleteAll());
 
-    $this->assertSame('Processed 125 redirect entities.', $result);
+    $this->assertSame('Redirect entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
@@ -292,7 +296,7 @@ class RedirectHelperTest extends KernelTestBase {
     $csv_path = $this->tempFile();
     $result = $this->redirectHelper->exportToCsv($csv_path);
 
-    $this->assertStringContainsString('Exported 4 redirects', $result);
+    $this->assertStringContainsString('Redirects: exported 4', $result);
     $this->assertEquals([
       ['old-page', '/new-page', '301', 'und'],
       ['legacy', 'https://example.com', '302', 'und'],
@@ -308,7 +312,7 @@ class RedirectHelperTest extends KernelTestBase {
     $csv_path = $this->tempFile();
     $result = $this->redirectHelper->exportToCsv($csv_path);
 
-    $this->assertStringContainsString('Exported 0 redirects', $result);
+    $this->assertStringContainsString('Redirects: exported 0', $result);
     $this->assertEquals('', file_get_contents($csv_path));
   }
 
@@ -319,7 +323,7 @@ class RedirectHelperTest extends KernelTestBase {
     $file_path = '/nonexistent-directory-' . uniqid() . '/redirects.csv';
 
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot write CSV file: ' . $file_path);
+    $this->expectExceptionMessage(sprintf('Cannot write CSV file "%s".', $file_path));
 
     $this->redirectHelper->exportToCsv($file_path);
   }
@@ -445,10 +449,10 @@ class RedirectHelperTest extends KernelTestBase {
     // The message placeholder HTML-escapes the exception text.
     $failures = array_map(fn(array $record): string => htmlspecialchars_decode($record[1]), array_filter($this->reportedMessages(), fn(array $record): bool => $record[0] === Reporter::FAILED));
     $this->assertSame([
-      'Line 2: missing source path',
-      'Line 3: missing target path',
-      'Line 4: invalid status code "abc"',
-      'Line 5: status code "404" is not a redirect status code (301, 302, 303, 307, 308)',
+      'Line 2: Missing source path.',
+      'Line 3: Missing target path.',
+      'Line 4: Invalid status code "abc".',
+      'Line 5: Status code "404" is not a redirect status code (301, 302, 303, 307, 308).',
     ], array_values($failures));
   }
 
@@ -505,7 +509,7 @@ class RedirectHelperTest extends KernelTestBase {
    */
   public function testImportFromCsvMissingFile(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
+    $this->expectExceptionMessage('Cannot read CSV file "/nonexistent/path/to/file.csv".');
 
     $this->redirectHelper->importFromCsv('/nonexistent/path/to/file.csv');
   }
@@ -540,6 +544,7 @@ class RedirectHelperTest extends KernelTestBase {
 
     $result = $this->redirectHelper->deleteFromCsv($csv_path);
     $this->assertEquals('Skipped 1.', $result);
+    $this->assertSame(['Redirect from "ghost" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**

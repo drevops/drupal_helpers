@@ -64,7 +64,7 @@ class BatchTraitTest extends TestCase {
     $result = $this->helper->batch($items, $callback, 'things');
 
     $this->assertCount($expected_count, $processed);
-    $this->assertSame(sprintf('Processed %d things.', $expected_count), $result);
+    $this->assertSame(sprintf('Things: processed %d.', $expected_count), $result);
 
     foreach ($processed as $index => $entry) {
       $this->assertSame($index, $entry['index']);
@@ -122,7 +122,7 @@ class BatchTraitTest extends TestCase {
 
     $this->messenger->expects($this->once())->method('addStatus');
     $result = $this->invocation($sandbox, fn(): ?string => $this->helper->batch($items, $callback, 'records'));
-    $this->assertSame('Processed 120 records.', $result);
+    $this->assertSame('Records: processed 120.', $result);
 
     /** @phpstan-ignore method.impossibleType */
     $this->assertSame($items, $processed);
@@ -194,7 +194,7 @@ class BatchTraitTest extends TestCase {
 
     $result = $this->invocation($sandbox, fn(): ?string => $this->helper->batch(['a', 'b'], $callback));
     $this->assertSame(['a', 'b'], $processed->items());
-    $this->assertSame('Processed 2 items.', $result);
+    $this->assertSame('Items: processed 2.', $result);
   }
 
   /**
@@ -298,15 +298,15 @@ class BatchTraitTest extends TestCase {
     $this->assertSame([1, 2], $processed->items());
     $this->assertEqualsWithDelta(1 / 3, $sandbox['#finished'], 0.001);
 
-    $this->assertSame(['Processed 3 numbers.', NULL], $this->invocation($sandbox, $hook));
+    $this->assertSame(['Numbers: processed 3.', NULL], $this->invocation($sandbox, $hook));
     $this->assertSame([1, 2, 3, 'x', 'y'], $processed->items());
     $this->assertSame(0.75, $sandbox['#finished']);
 
-    $this->assertSame(['Processed 3 numbers.', 'Processed 4 letters.'], $this->invocation($sandbox, $hook));
+    $this->assertSame(['Numbers: processed 3.', 'Letters: processed 4.'], $this->invocation($sandbox, $hook));
     $this->assertSame([1, 2, 3, 'x', 'y', 'z', 'w'], $processed->items());
     $this->assertSame(1.0, $sandbox['#finished']);
 
-    $this->assertSame(['Processed 3 numbers.', 'Processed 4 letters.'], $statuses);
+    $this->assertSame(['Numbers: processed 3.', 'Letters: processed 4.'], $statuses);
     $this->assertSame(7, $this->reporter->count(Reporter::PROCESSED));
   }
 
@@ -335,7 +335,7 @@ class BatchTraitTest extends TestCase {
     $this->assertArrayNotHasKey(1, $sandbox['_drupal_helpers_batches']);
     $this->assertSame(0.25, $sandbox['#finished']);
 
-    $this->assertSame(['Processed 2 first.', 'Processed 1 second.'], $this->invocation($sandbox, $hook));
+    $this->assertSame(['First: processed 2.', 'Second: processed 1.'], $this->invocation($sandbox, $hook));
     $this->assertSame(['c'], $second->items());
     $this->assertSame(1.0, $sandbox['#finished']);
   }
@@ -358,8 +358,8 @@ class BatchTraitTest extends TestCase {
 
     $hook = fn(): array => [$this->helper->batch(['a'], $callback, 'first'), $this->helper->batch(range(1, 6), $callback, 'second')];
 
-    $this->assertSame(['Processed 1 first.', NULL], $this->invocation($sandbox, $hook));
-    $this->assertSame(['Processed 1 first.', 'Processed 6 second.'], $this->invocation($sandbox, $hook));
+    $this->assertSame(['First: processed 1.', NULL], $this->invocation($sandbox, $hook));
+    $this->assertSame(['First: processed 1.', 'Second: processed 6.'], $this->invocation($sandbox, $hook));
     $this->assertSame(7, $calls);
     $this->assertSame(7, $this->reporter->count(Reporter::PROCESSED));
     $this->assertCount(2, $this->reporter->messages());
@@ -442,7 +442,7 @@ class BatchTraitTest extends TestCase {
 
     $result = $this->helper->batchEntity('node', NULL, $callback);
 
-    $this->assertSame('Processed 2 node entities.', $result);
+    $this->assertSame('Node entities: processed 2.', $result);
     $this->assertSame([$entity1, $entity2], $processed_entities);
   }
 
@@ -482,7 +482,7 @@ class BatchTraitTest extends TestCase {
       $iterations++;
     }
 
-    $this->assertSame('Processed 125 node entities.', $result);
+    $this->assertSame('Node entities: processed 125.', $result);
     $this->assertCount(125, $processed_entities);
     $this->assertSame(3, $iterations);
   }
@@ -530,8 +530,8 @@ class BatchTraitTest extends TestCase {
     };
 
     $this->assertSame([NULL, NULL], $this->invocation($sandbox, $hook));
-    $this->assertSame(['Processed 3 node entities.', 'Processed 1 user entities.'], $this->invocation($sandbox, $hook));
-    $this->assertSame(['Processed 3 node entities.', 'Processed 1 user entities.'], $this->invocation($sandbox, $hook));
+    $this->assertSame(['Node entities: processed 3.', 'User entities: processed 1.'], $this->invocation($sandbox, $hook));
+    $this->assertSame(['Node entities: processed 3.', 'User entities: processed 1.'], $this->invocation($sandbox, $hook));
     $this->assertSame(['invocation', 'node query', 'invocation', 'user query', 'invocation'], $log);
   }
 
@@ -558,9 +558,9 @@ class BatchTraitTest extends TestCase {
 
     $result = $this->helper->batchEntity('node', NULL, $callback);
 
-    $this->assertSame('Processed 1 node entities, 2 skipped.', $result);
+    $this->assertSame('Node entities: processed 1, skipped 2.', $result);
     $this->assertSame([$entity1], $processed_entities);
-    $this->assertSame([[Reporter::PROCESSED, 'Processed 1 node entities, 2 skipped.'], [Reporter::SKIPPED, 'Skipped 2 node entities.']], $this->reportedMessages());
+    $this->assertSame([[Reporter::PROCESSED, 'Node entities: processed 1, skipped 2.'], [Reporter::SKIPPED, 'Node entities: skipped 2.']], $this->reportedMessages());
     $this->assertSame(1, $this->reporter->count(Reporter::PROCESSED));
     $this->assertSame(2, $this->reporter->count(Reporter::SKIPPED));
   }
@@ -585,7 +585,7 @@ class BatchTraitTest extends TestCase {
 
     $this->assertNull($this->invocation($sandbox, fn(): ?string => $this->helper->batchEntity('node', NULL, $callback)));
     $this->assertNull($this->invocation($sandbox, fn(): ?string => $this->helper->batchEntity('node', NULL, $callback)));
-    $this->assertSame('Processed 3 node entities, 2 skipped.', $this->invocation($sandbox, fn(): ?string => $this->helper->batchEntity('node', NULL, $callback)));
+    $this->assertSame('Node entities: processed 3, skipped 2.', $this->invocation($sandbox, fn(): ?string => $this->helper->batchEntity('node', NULL, $callback)));
     $this->assertSame(2, $sandbox['_drupal_helpers_batches'][0]['skipped']);
   }
 
@@ -617,28 +617,28 @@ class BatchTraitTest extends TestCase {
     return [
       'all processed' => [
         ['ok', 'ok'],
-        'Processed 2 items.',
-        [[Reporter::PROCESSED, 'Processed 2 items.']],
+        'Items: processed 2.',
+        [[Reporter::PROCESSED, 'Items: processed 2.']],
       ],
       'failed' => [
         ['ok', 'bad'],
-        'Processed 2 items, 1 failed.',
-        [[Reporter::PROCESSED, 'Processed 2 items, 1 failed.'], [Reporter::FAILED, '1 failed - bad: boom']],
+        'Items: processed 2, failed 1.',
+        [[Reporter::PROCESSED, 'Items: processed 2, failed 1.'], [Reporter::FAILED, '1 failed - bad: boom']],
       ],
       'skipped' => [
         ['ok', 'skip', 'skip'],
-        'Processed 1 items, 2 skipped.',
-        [[Reporter::PROCESSED, 'Processed 1 items, 2 skipped.'], [Reporter::SKIPPED, 'Skipped 2 items.']],
+        'Items: processed 1, skipped 2.',
+        [[Reporter::PROCESSED, 'Items: processed 1, skipped 2.'], [Reporter::SKIPPED, 'Items: skipped 2.']],
       ],
       'failed and skipped' => [
         ['ok', 'skip', 'bad'],
-        'Processed 2 items, 1 failed, 1 skipped.',
-        [[Reporter::PROCESSED, 'Processed 2 items, 1 failed, 1 skipped.'], [Reporter::SKIPPED, 'Skipped 1 items.'], [Reporter::FAILED, '1 failed - bad: boom']],
+        'Items: processed 2, failed 1, skipped 1.',
+        [[Reporter::PROCESSED, 'Items: processed 2, failed 1, skipped 1.'], [Reporter::SKIPPED, 'Items: skipped 1.'], [Reporter::FAILED, '1 failed - bad: boom']],
       ],
       'all skipped' => [
         ['skip'],
-        'Processed 0 items, 1 skipped.',
-        [[Reporter::SKIPPED, 'Skipped 1 items.']],
+        'Items: processed 0, skipped 1.',
+        [[Reporter::SKIPPED, 'Items: skipped 1.']],
       ],
     ];
   }
@@ -647,12 +647,12 @@ class BatchTraitTest extends TestCase {
    * Tests that a NULL status surfaces the completion message uncounted.
    */
   public function testBatchNullStatus(): void {
-    $this->messenger->expects($this->once())->method('addStatus')->with('Processed 2 items.');
+    $this->messenger->expects($this->once())->method('addStatus')->with('Items: processed 2.');
 
     $result = $this->helper->batch(['a', 'b'], function (): void {
     }, status: NULL);
 
-    $this->assertSame('Processed 2 items.', $result);
+    $this->assertSame('Items: processed 2.', $result);
     $this->assertSame([], $this->reporter->messages());
   }
 
@@ -681,7 +681,7 @@ class BatchTraitTest extends TestCase {
     $result = $this->helper->batch($items, $callback, 'things', TRUE);
 
     $this->assertSame(['ok1', 'ok2'], $processed);
-    $this->assertSame('Processed 3 things, 1 failed.', $result);
+    $this->assertSame('Things: processed 3, failed 1.', $result);
     $this->assertSame(['1 failed - bad: boom'], $warnings);
   }
 
@@ -695,7 +695,7 @@ class BatchTraitTest extends TestCase {
     $result = $this->helper->batch(['a', 'b'], function (): void {
     }, 'items', TRUE);
 
-    $this->assertSame('Processed 2 items.', $result);
+    $this->assertSame('Items: processed 2.', $result);
   }
 
   /**
@@ -737,7 +737,7 @@ class BatchTraitTest extends TestCase {
 
     $this->assertNull($result1);
     $this->assertNull($result2);
-    $this->assertSame('Processed 5 items, 2 failed.', $result);
+    $this->assertSame('Items: processed 5, failed 2.', $result);
     $this->assertSame(['a', 'c', 'e'], $processed);
 
     $errors = $sandbox['_drupal_helpers_batches'][0]['errors'];
@@ -764,7 +764,7 @@ class BatchTraitTest extends TestCase {
       throw new \RuntimeException('nope');
     }, 'rows', TRUE);
 
-    $this->assertSame('Processed 12 rows, 12 failed.', $result);
+    $this->assertSame('Rows: processed 12, failed 12.', $result);
     $this->assertCount(1, $warnings);
     $this->assertStringStartsWith('12 failed - array: nope; ', $warnings[0]);
     $this->assertStringEndsWith(' (showing first 10 of 12)', $warnings[0]);
@@ -800,7 +800,7 @@ class BatchTraitTest extends TestCase {
       $processed[] = $entity;
     }, ['status' => 1, 'field_x' => 'y']);
 
-    $this->assertSame('Processed 1 node entities.', $result);
+    $this->assertSame('Node entities: processed 1.', $result);
     $this->assertSame([$entity1], $processed);
     $this->assertSame(['type' => 'article', 'status' => 1, 'field_x' => 'y'], $captured);
   }
@@ -826,7 +826,7 @@ class BatchTraitTest extends TestCase {
       }
     }, [], TRUE);
 
-    $this->assertSame('Processed 2 node entities, 1 failed.', $result);
+    $this->assertSame('Node entities: processed 2, failed 1.', $result);
   }
 
   /**

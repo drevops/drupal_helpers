@@ -111,10 +111,10 @@ class CsvBatchTraitTest extends TestCase {
    */
   #[DataProvider('dataProviderRequireColumnMissing')]
   public function testRequireColumnMissing(array $row): void {
-    $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('missing a');
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Missing a.');
 
-    $this->helper->call('requireColumn', $row, 'a', 'missing a');
+    $this->helper->call('requireColumn', $row, 'a', 'Missing a.');
   }
 
   /**

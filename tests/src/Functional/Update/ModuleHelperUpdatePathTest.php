@@ -44,7 +44,7 @@ class ModuleHelperUpdatePathTest extends UpdatePathTestBase {
 
     $this->runUpdates();
 
-    $this->assertSession()->pageTextContains("Uninstalled module 'drupal_helpers_test'");
+    $this->assertSession()->pageTextContains('Uninstalled module "drupal_helpers_test"');
 
     \Drupal::configFactory()->reset();
     $modules = \Drupal::config('core.extension')->get('module');

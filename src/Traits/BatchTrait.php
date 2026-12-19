@@ -526,13 +526,15 @@ trait BatchTrait {
     $processed = $total - $skipped;
     $failed = count($errors);
     $success = $processed - $failed;
-    $args = ['@count' => $processed, '@label' => $label, '@failed' => $failed, '@skipped' => $skipped];
+    // The label is a free-form plural noun, so it leads the message and the
+    // counts follow it without agreeing in number.
+    $args = ['@count' => $processed, '@label' => ucfirst($label), '@failed' => $failed, '@skipped' => $skipped];
 
     $message = match (TRUE) {
-      $failed > 0 && $skipped > 0 => (string) $this->t('Processed @count @label, @failed failed, @skipped skipped.', $args),
-      $failed > 0 => (string) $this->t('Processed @count @label, @failed failed.', $args),
-      $skipped > 0 => (string) $this->t('Processed @count @label, @skipped skipped.', $args),
-      default => (string) $this->t('Processed @count @label.', $args),
+      $failed > 0 && $skipped > 0 => (string) $this->t('@label: processed @count, failed @failed, skipped @skipped.', $args),
+      $failed > 0 => (string) $this->t('@label: processed @count, failed @failed.', $args),
+      $skipped > 0 => (string) $this->t('@label: processed @count, skipped @skipped.', $args),
+      default => (string) $this->t('@label: processed @count.', $args),
     };
 
     if ($status !== NULL && $success > 0) {
@@ -543,7 +545,7 @@ trait BatchTrait {
     }
 
     if ($skipped > 0) {
-      $this->getReporter()->skipped($this->t('Skipped @skipped @label.', $args), $skipped);
+      $this->getReporter()->skipped($this->t('@label: skipped @skipped.', $args), $skipped);
     }
 
     if ($failed > 0) {

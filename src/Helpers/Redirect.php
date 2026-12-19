@@ -124,6 +124,8 @@ class Redirect extends HelperBase {
   /**
    * Delete redirects by source path.
    *
+   * When no redirect matches, the call is skipped with a warning.
+   *
    * @code
    * Helper::redirect()->deleteBySource('old-page');
    * Helper::redirect()->deleteBySource('vieux', 'fr');
@@ -146,21 +148,7 @@ class Redirect extends HelperBase {
       $properties['language'] = $langcode;
     }
 
-    $redirects = $storage->loadByProperties($properties);
-
-    if (empty($redirects)) {
-      return 0;
-    }
-
-    $storage->delete($redirects);
-
-    $count = count($redirects);
-    $this->reporter->deleted($this->t('Deleted @count redirects for "@source".', [
-      '@count' => $count,
-      '@source' => $source_path,
-    ]), $count);
-
-    return $count;
+    return $this->deleteRedirects($source_path, $storage->loadByProperties($properties));
   }
 
   /**
@@ -289,13 +277,13 @@ class Redirect extends HelperBase {
    * @return array{0: string, 1: string, 2: int, 3: string}
    *   Tuple of source path, target path, status code and language code.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If the row is missing a source or target, or has an invalid status code.
    */
   protected function validateImportRow(array $row): array {
     return [
-      $this->requireColumn($row, 'source', 'missing source path'),
-      $this->requireColumn($row, 'target', 'missing target path'),
+      $this->requireColumn($row, 'source', 'Missing source path.'),
+      $this->requireColumn($row, 'target', 'Missing target path.'),
       $this->parseStatusCode((string) $row['status_code']),
       $this->parseLanguage((string) $row['language']),
     ];
@@ -310,12 +298,12 @@ class Redirect extends HelperBase {
    * @return array{0: string, 1: string}
    *   Tuple of source path and language code.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If the row is missing a source path.
    */
   protected function validateDeleteRow(array $row): array {
     return [
-      $this->requireColumn($row, 'source', 'missing source path'),
+      $this->requireColumn($row, 'source', 'Missing source path.'),
       $this->parseLanguage((string) $row['language']),
     ];
   }
@@ -329,7 +317,7 @@ class Redirect extends HelperBase {
    * @return int
    *   The status code, defaulting to 301 when the column is empty.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If the value is not one of the REDIRECT_STATUS_CODES.
    */
   protected function parseStatusCode(string $value): int {
@@ -340,13 +328,13 @@ class Redirect extends HelperBase {
     }
 
     if (!ctype_digit($value)) {
-      throw new \RuntimeException(sprintf('invalid status code "%s"', $value));
+      throw new \InvalidArgumentException(sprintf('Invalid status code "%s".', $value));
     }
 
     $code = (int) $value;
 
     if (!in_array($code, self::REDIRECT_STATUS_CODES, TRUE)) {
-      throw new \RuntimeException(sprintf('status code "%s" is not a redirect status code (%s)', $value, implode(', ', self::REDIRECT_STATUS_CODES)));
+      throw new \InvalidArgumentException(sprintf('Status code "%s" is not a redirect status code (%s).', $value, implode(', ', self::REDIRECT_STATUS_CODES)));
     }
 
     return $code;
@@ -477,25 +465,38 @@ class Redirect extends HelperBase {
    */
   protected function deleteRow(string $source_path, string $langcode): string {
     $source_path = ltrim($source_path, '/');
-    $redirects = $this->loadRedirects($source_path, $langcode);
 
+    return $this->deleteRedirects($source_path, $this->loadRedirects($source_path, $langcode)) > 0 ? Reporter::DELETED : Reporter::SKIPPED;
+  }
+
+  /**
+   * Delete the redirects found for a source path, or skip when none match.
+   *
+   * @param string $source_path
+   *   Source path (without leading slash), for reporting.
+   * @param array<int|string, \Drupal\Core\Entity\EntityInterface> $redirects
+   *   The redirects to delete.
+   *
+   * @return int
+   *   Number of deleted redirects.
+   */
+  protected function deleteRedirects(string $source_path, array $redirects): int {
     if ($redirects === []) {
-      $this->reporter->skipped($this->t('No redirect found for "@source" - skipped.', [
+      $this->reporter->skipped($this->t('Redirect from "@source" not found - skipped.', [
         '@source' => $source_path,
-      ]));
+      ]), severity: Reporter::SEVERITY_WARNING);
 
-      return Reporter::SKIPPED;
+      return 0;
     }
 
     $this->entityTypeManager->getStorage('redirect')->delete($redirects);
 
     $count = count($redirects);
-    $this->reporter->deleted($this->t('Deleted @count redirect(s) for "@source".', [
-      '@count' => $count,
+    $this->reporter->deleted($this->formatPlural($count, 'Deleted 1 redirect from "@source".', 'Deleted @count redirects from "@source".', [
       '@source' => $source_path,
     ]), $count);
 
-    return Reporter::DELETED;
+    return $count;
   }
 
   /**

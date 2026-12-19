@@ -196,6 +196,7 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertEquals('/node/1', $updated->getPath());
 
     $this->assertNull($this->aliasHelper->updateByPath('/node/999', '/nothing'));
+    $this->assertSame(['Alias for path "/node/999" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -210,6 +211,7 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertEquals('/about-us', $updated->getAlias());
 
     $this->assertNull($this->aliasHelper->updateByAlias('/nonexistent', '/node/1'));
+    $this->assertSame(['Alias "/nonexistent" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -265,11 +267,13 @@ class AliasHelperTest extends KernelTestBase {
 
     $count = $this->aliasHelper->deleteByPath('/node/1');
     $this->assertEquals(1, $count);
+    $this->assertContains([Reporter::DELETED, 'Deleted 1 alias with path "/node/1".'], $this->reportedMessages());
 
     $this->assertNull($this->aliasHelper->findByPath('/node/1'));
     $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/2'));
 
     $this->assertEquals(0, $this->aliasHelper->deleteByPath('/node/999'));
+    $this->assertSame(['Alias for path "/node/999" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -286,6 +290,7 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByAlias('/keep-me'));
 
     $this->assertEquals(0, $this->aliasHelper->deleteByAlias('/nonexistent'));
+    $this->assertSame(['Alias "/nonexistent" not found - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -297,7 +302,7 @@ class AliasHelperTest extends KernelTestBase {
     $this->aliasHelper->create('/node/3', '/three');
 
     $result = $this->aliasHelper->deleteAll();
-    $this->assertSame('Processed 3 path_alias entities.', $result);
+    $this->assertSame('Path_alias entities: processed 3.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     /** @phpstan-ignore method.impossibleType */
@@ -317,7 +322,7 @@ class AliasHelperTest extends KernelTestBase {
 
     $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::alias($sandbox, 50)->deleteAll());
 
-    $this->assertSame('Processed 125 path_alias entities.', $result);
+    $this->assertSame('Path_alias entities: processed 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
@@ -450,9 +455,9 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertSame('Created 2, failed 3.', $result);
 
     $warnings = implode("\n", $this->messengerMessages('warning'));
-    $this->assertStringContainsString('Line 2: missing system path', $warnings);
-    $this->assertStringContainsString('Line 3: missing alias', $warnings);
-    $this->assertStringContainsString(Html::escape('Line 4: alias "/taken" is already in use by "/node/9"'), $warnings);
+    $this->assertStringContainsString('Line 2: Missing system path.', $warnings);
+    $this->assertStringContainsString('Line 3: Missing alias.', $warnings);
+    $this->assertStringContainsString(Html::escape('Line 4: Alias "/taken" is already in use by "/node/9".'), $warnings);
 
     $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/5'));
     $this->assertNull($this->aliasHelper->findByPath('/node/4'));
@@ -508,7 +513,7 @@ class AliasHelperTest extends KernelTestBase {
    */
   public function testImportFromCsvMissingFile(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
+    $this->expectExceptionMessage('Cannot read CSV file "/nonexistent/path/to/file.csv".');
 
     $this->aliasHelper->importFromCsv('/nonexistent/path/to/file.csv');
   }
@@ -523,7 +528,7 @@ class AliasHelperTest extends KernelTestBase {
 
     $result = $this->aliasHelper->exportToCsv($csv_path);
 
-    $this->assertSame(sprintf('Exported 2 aliases to %s.', $csv_path), $result);
+    $this->assertSame(sprintf('Aliases: exported 2 to "%s".', $csv_path), $result);
     $this->assertSame("/node/1,/about-us,und\n/node/2,/a-propos,fr\n", file_get_contents($csv_path));
   }
 
@@ -533,7 +538,7 @@ class AliasHelperTest extends KernelTestBase {
   public function testExportToCsvEmpty(): void {
     $csv_path = $this->tempFile();
 
-    $this->assertSame(sprintf('Exported 0 aliases to %s.', $csv_path), $this->aliasHelper->exportToCsv($csv_path));
+    $this->assertSame(sprintf('Aliases: exported 0 to "%s".', $csv_path), $this->aliasHelper->exportToCsv($csv_path));
     $this->assertSame('', file_get_contents($csv_path));
   }
 
@@ -542,7 +547,7 @@ class AliasHelperTest extends KernelTestBase {
    */
   public function testExportToCsvUnwritable(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Cannot write CSV file: /nonexistent/dir/aliases.csv');
+    $this->expectExceptionMessage('Cannot write CSV file "/nonexistent/dir/aliases.csv".');
 
     $this->aliasHelper->exportToCsv('/nonexistent/dir/aliases.csv');
   }
@@ -608,7 +613,10 @@ class AliasHelperTest extends KernelTestBase {
 
     $this->assertSame('Skipped 1, failed 1.', $this->aliasHelper->deleteFromCsv($csv_path));
 
-    $this->assertStringContainsString('Line 2: missing system path', implode("\n", $this->messengerMessages('warning')));
+    $warnings = implode("\n", $this->messengerMessages('warning'));
+    $this->assertStringContainsString('Alias for path "/node/404" not found - skipped.', $warnings);
+    $this->assertStringContainsString('Line 2: Missing system path.', $warnings);
+    $this->assertSame(1, substr_count($warnings, 'not found - skipped.'));
   }
 
   /**

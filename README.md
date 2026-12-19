@@ -63,7 +63,7 @@ use Drupal\drupal_helpers\Helper;
 
 // Simple - no sandbox:
 Helper::term()->createTree('topics', $tree);
-Helper::field()->delete('field_old');
+Helper::field()->delete('node', 'field_old');
 
 // Batched - with sandbox:
 function my_module_deploy_001(array &$sandbox): ?string {
@@ -123,6 +123,15 @@ function my_module_deploy_001(array &$sandbox): ?string {
 ```
 
 To keep a batch helper such as `batchQuery()` going past failed items, pass `continue_on_error: TRUE`. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
+
+### When a target is missing
+
+Every helper handles a missing target and bad input the same way:
+
+- A lookup such as `find()`, `findItem()` or `findByPath()` returns `NULL` and reports nothing.
+- A method that changes something, such as `delete()`, `updateItem()` or `grantPermissions()`, reports a skip at warning severity when its target doesn't exist. It returns `NULL`, `FALSE`, `0` or an empty array, and the deploy hook carries on.
+- Invalid input, such as an unknown permission or entity type, throws an `InvalidArgumentException`. A CSV import counts an invalid row as failed and moves on to the next row.
+- A missing or malformed file, such as a config YAML file or a CSV file, throws a `RuntimeException`.
 
 ### What the helpers cover
 
@@ -664,30 +673,28 @@ Helper::field()->create('node', 'article', 'field_subtitle', [
 </details>
 
 <details>
-  <summary>Attach an existing field storage to one or more additional bundles.<br/><code>attachToBundles(string $field_name, string $entity_type, array $bundles): array</code></summary>
+  <summary>Attach an existing field storage to one or more additional bundles.<br/><code>attachToBundles(string $entity_type, array $bundles, string $field_name): array</code></summary>
 
 ```php
-Helper::field()->attachToBundles('field_subtitle', 'node', ['page', 'landing']);
+Helper::field()->attachToBundles('node', ['page', 'landing'], 'field_subtitle');
 ```
 
 </details>
 
 <details>
-  <summary>Delete a field from all entity bundles and purge its data.<br/><code>delete(string $field_name, ?string $entity_type = NULL): void</code></summary>
+  <summary>Delete a field from every bundle of an entity type and purge its data.<br/><code>delete(string $entity_type, string $field_name): void</code></summary>
 
 ```php
-Helper::field()->delete('field_subtitle');
-// Only the storage on nodes:
-Helper::field()->delete('field_subtitle', 'node');
+Helper::field()->delete('node', 'field_subtitle');
 ```
 
 </details>
 
 <details>
-  <summary>Delete a field instance from a specific entity bundle.<br/><code>deleteInstance(string $field_name, string $entity_type, string $bundle): void</code></summary>
+  <summary>Delete a field instance from a specific entity bundle.<br/><code>deleteInstance(string $entity_type, string $bundle, string $field_name): void</code></summary>
 
 ```php
-Helper::field()->deleteInstance('field_subtitle', 'node', 'article');
+Helper::field()->deleteInstance('node', 'article', 'field_subtitle');
 ```
 
 </details>
@@ -918,7 +925,7 @@ Helper::role()->delete('editor');
 </details>
 
 <details>
-  <summary>Grant permissions to a role.<br/><code>grantPermissions(string $id, array $permissions): RoleInterface</code></summary>
+  <summary>Grant permissions to a role.<br/><code>grantPermissions(string $id, array $permissions): ?RoleInterface</code></summary>
 
 ```php
 Helper::role()->grantPermissions('editor', [
@@ -930,7 +937,7 @@ Helper::role()->grantPermissions('editor', [
 </details>
 
 <details>
-  <summary>Revoke permissions from a role.<br/><code>revokePermissions(string $id, array $permissions): RoleInterface</code></summary>
+  <summary>Revoke permissions from a role.<br/><code>revokePermissions(string $id, array $permissions): ?RoleInterface</code></summary>
 
 ```php
 Helper::role()->revokePermissions('editor', ['edit any article content']);

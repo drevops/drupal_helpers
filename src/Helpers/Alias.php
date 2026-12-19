@@ -143,7 +143,8 @@ class Alias extends HelperBase {
   /**
    * Rename the alias for a system path.
    *
-   * An alias that already has the new value is skipped and not saved.
+   * An alias that already has the new value is skipped and not saved. A missing
+   * alias is skipped with a warning.
    *
    * @code
    * Helper::alias()->updateByPath('/node/1', '/about-us');
@@ -167,9 +168,7 @@ class Alias extends HelperBase {
     $path_alias = $this->findByPath($path, $langcode);
 
     if (!$path_alias instanceof PathAliasInterface) {
-      $this->reporter->skipped($this->t('No alias found for path "@path" - nothing to update.', [
-        '@path' => $path,
-      ]));
+      $this->reportMissing('path', $path);
 
       return NULL;
     }
@@ -182,7 +181,8 @@ class Alias extends HelperBase {
   /**
    * Retarget an alias to a new system path.
    *
-   * An alias that already points to the new path is skipped and not saved.
+   * An alias that already points to the new path is skipped and not saved. A
+   * missing alias is skipped with a warning.
    *
    * @code
    * Helper::alias()->updateByAlias('/about-us', '/node/5');
@@ -206,9 +206,7 @@ class Alias extends HelperBase {
     $path_alias = $this->findByAlias($alias, $langcode);
 
     if (!$path_alias instanceof PathAliasInterface) {
-      $this->reporter->skipped($this->t('No alias "@alias" found - nothing to update.', [
-        '@alias' => $alias,
-      ]));
+      $this->reportMissing('alias', $alias);
 
       return NULL;
     }
@@ -236,6 +234,8 @@ class Alias extends HelperBase {
   /**
    * Delete aliases by system path.
    *
+   * When no alias matches, the call is skipped with a warning.
+   *
    * @code
    * Helper::alias()->deleteByPath('/node/1');
    * @endcode
@@ -254,6 +254,8 @@ class Alias extends HelperBase {
 
   /**
    * Delete aliases by their alias string.
+   *
+   * When no alias matches, the call is skipped with a warning.
    *
    * @code
    * Helper::alias()->deleteByAlias('/about-us');
@@ -384,18 +386,10 @@ class Alias extends HelperBase {
    */
   public function deleteFromCsv(string $file_path): ?string {
     return $this->batchCsv($file_path, self::CSV_COLUMNS, function (array $row): string {
-      $path = $this->normalizePath($this->requireColumn($row, 'path', 'missing system path'));
+      $path = $this->normalizePath($this->requireColumn($row, 'path', 'Missing system path.'));
       $langcode = $this->parseLanguage((string) $row['language']);
 
-      if ($this->deleteByProperty('path', $path, $langcode) > 0) {
-        return Reporter::DELETED;
-      }
-
-      $this->reporter->skipped($this->t('No alias found for path "@path" - skipped.', [
-        '@path' => $path,
-      ]));
-
-      return Reporter::SKIPPED;
+      return $this->deleteByProperty('path', $path, $langcode) > 0 ? Reporter::DELETED : Reporter::SKIPPED;
     }, 'aliases');
   }
 
@@ -408,13 +402,13 @@ class Alias extends HelperBase {
    * @return array{0: string, 1: string, 2: string}
    *   Tuple of system path, URL alias and language code.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If the row is missing a system path or alias.
    */
   protected function validateImportRow(array $row): array {
     return [
-      $this->normalizePath($this->requireColumn($row, 'path', 'missing system path')),
-      $this->normalizeAlias($this->requireColumn($row, 'alias', 'missing alias')),
+      $this->normalizePath($this->requireColumn($row, 'path', 'Missing system path.')),
+      $this->normalizeAlias($this->requireColumn($row, 'alias', 'Missing alias.')),
       $this->parseLanguage((string) $row['language']),
     ];
   }
@@ -432,14 +426,14 @@ class Alias extends HelperBase {
    * @return string
    *   The outcome status: created, updated or skipped.
    *
-   * @throws \RuntimeException
+   * @throws \InvalidArgumentException
    *   If another system path already uses the alias in the same language.
    */
   protected function upsert(string $path, string $alias, string $langcode): string {
     $taken = $this->findByAlias($alias, $langcode);
 
     if ($taken instanceof PathAliasInterface && $taken->getPath() !== $path) {
-      throw new \RuntimeException(sprintf('alias "%s" is already in use by "%s"', $alias, $taken->getPath()));
+      throw new \InvalidArgumentException(sprintf('Alias "%s" is already in use by "%s".', $alias, $taken->getPath()));
     }
 
     // A path can hold several aliases, so the exact mapping is matched first
@@ -572,20 +566,34 @@ class Alias extends HelperBase {
 
     $path_aliases = $storage->loadByProperties($properties);
 
-    if (empty($path_aliases)) {
+    if ($path_aliases === []) {
+      $this->reportMissing($property, $value);
+
       return 0;
     }
 
     $storage->delete($path_aliases);
 
     $count = count($path_aliases);
-    $this->reporter->deleted($this->t('Deleted @count alias(es) matching @property "@value".', [
-      '@count' => $count,
-      '@property' => $property,
-      '@value' => $value,
-    ]), $count);
+    $args = ['@property' => $property, '@value' => $value];
+    $this->reporter->deleted($this->formatPlural($count, 'Deleted 1 alias with @property "@value".', 'Deleted @count aliases with @property "@value".', $args), $count);
 
     return $count;
+  }
+
+  /**
+   * Report a missing alias as a skip at warning severity.
+   *
+   * @param string $property
+   *   Property the alias was looked up by ('path' or 'alias').
+   * @param string $value
+   *   Property value that matched nothing.
+   */
+  protected function reportMissing(string $property, string $value): void {
+    $args = ['@value' => $value];
+    $message = $property === 'path' ? $this->t('Alias for path "@value" not found - skipped.', $args) : $this->t('Alias "@value" not found - skipped.', $args);
+
+    $this->reporter->skipped($message, severity: Reporter::SEVERITY_WARNING);
   }
 
   /**

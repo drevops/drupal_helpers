@@ -61,7 +61,7 @@ class EntityHelperTest extends TestCase {
       $processed[] = $entity;
     });
 
-    $this->assertStringContainsString('Processed 2 node entities', $result);
+    $this->assertStringContainsString('Node entities: processed 2', $result);
     $this->assertSame([$entity1, $entity2], $processed);
   }
 
@@ -90,7 +90,7 @@ class EntityHelperTest extends TestCase {
       }
     }, TRUE);
 
-    $this->assertStringContainsString('Processed 2 node entities, 1 failed', $result);
+    $this->assertStringContainsString('Node entities: processed 2, failed 1', $result);
   }
 
   /**
@@ -113,7 +113,7 @@ class EntityHelperTest extends TestCase {
 
     $result = $this->entityHelper->batchSetField($query, 'field_status', 'archived');
 
-    $this->assertStringContainsString('Processed 1 node entities', $result);
+    $this->assertStringContainsString('Node entities: processed 1', $result);
   }
 
   /**
@@ -144,7 +144,7 @@ class EntityHelperTest extends TestCase {
     $result = $this->entityHelper->deleteAll($entity_type);
 
     $this->assertSame($expected_conditions, $conditions);
-    $this->assertSame(sprintf('Processed 1 %s entities.', $entity_type), $result);
+    $this->assertSame(sprintf('%s entities: processed 1.', ucfirst($entity_type)), $result);
     $this->assertSame(1, $this->reporter->count(Reporter::DELETED));
   }
 
@@ -179,8 +179,8 @@ class EntityHelperTest extends TestCase {
 
     $result = $this->entityHelper->deleteAll('node');
 
-    $this->assertSame('Processed 1 node entities, 1 skipped.', $result);
-    $this->assertSame([[Reporter::DELETED, 'Processed 1 node entities, 1 skipped.'], [Reporter::SKIPPED, 'Skipped 1 node entities.']], $this->reportedMessages());
+    $this->assertSame('Node entities: processed 1, skipped 1.', $result);
+    $this->assertSame([[Reporter::DELETED, 'Node entities: processed 1, skipped 1.'], [Reporter::SKIPPED, 'Node entities: skipped 1.']], $this->reportedMessages());
   }
 
 }

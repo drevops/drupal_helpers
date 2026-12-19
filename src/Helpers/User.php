@@ -133,6 +133,8 @@ class User extends HelperBase {
   /**
    * Assign roles to an existing user.
    *
+   * A missing user is skipped with a warning.
+   *
    * @code
    * Helper::user()->assignRoles('admin@example.com', ['administrator']);
    * @endcode
@@ -159,14 +161,15 @@ class User extends HelperBase {
 
     $user->save();
 
-    $this->reporter->updated($this->t('Assigned @count roles to "@name".', [
-      '@count' => count($roles),
+    $this->reporter->updated($this->formatPlural(count($roles), 'Assigned 1 role to user "@name".', 'Assigned @count roles to user "@name".', [
       '@name' => $user->getAccountName(),
     ]));
   }
 
   /**
    * Remove roles from an existing user.
+   *
+   * A missing user is skipped with a warning.
    *
    * @code
    * Helper::user()->removeRoles('admin@example.com', ['administrator']);
@@ -194,8 +197,7 @@ class User extends HelperBase {
 
     $user->save();
 
-    $this->reporter->updated($this->t('Removed @count roles from "@name".', [
-      '@count' => count($roles),
+    $this->reporter->updated($this->formatPlural(count($roles), 'Removed 1 role from user "@name".', 'Removed @count roles from user "@name".', [
       '@name' => $user->getAccountName(),
     ]));
   }

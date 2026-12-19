@@ -61,6 +61,7 @@ class FieldHelperTest extends TestCase {
     $this->entityDisplayRepository = $this->createMock(EntityDisplayRepositoryInterface::class);
     $this->deletedFieldsRepository = $this->createMock(DeletedFieldsRepositoryInterface::class);
     $this->fieldPurger = $this->createMock(FieldPurger::class);
+    $this->entityTypeManager->method('hasDefinition')->willReturnCallback(fn(string $entity_type): bool => in_array($entity_type, ['entity_test', 'node'], TRUE));
   }
 
   /**
@@ -90,7 +91,7 @@ class FieldHelperTest extends TestCase {
     $result = $this->createField()->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'string']);
 
     $this->assertSame($instance, $result);
-    $this->assertSame([[Reporter::SKIPPED, 'Field "field_subtitle" already exists on entity_test.entity_test - skipped.']], $this->reportedMessages());
+    $this->assertSame([[Reporter::SKIPPED, 'Field "field_subtitle" already exists on "entity_test.entity_test" - skipped.']], $this->reportedMessages());
   }
 
   /**
@@ -105,7 +106,7 @@ class FieldHelperTest extends TestCase {
     $field_config_storage->expects($this->never())->method('create');
 
     $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('Field "field_subtitle" already exists on entity_test.entity_test with type "string" and cannot be created as "integer".');
+    $this->expectExceptionMessage('Field "field_subtitle" already exists on "entity_test.entity_test" with type "string" and cannot be created as "integer".');
 
     $this->createField()->create('entity_test', 'entity_test', 'field_subtitle', ['type' => 'integer']);
   }
@@ -161,7 +162,7 @@ class FieldHelperTest extends TestCase {
     $this->assertSame([
       [Reporter::UPDATED, 'Set component "field_subtitle" on the form display "entity_test.entity_test.default".'],
       [Reporter::UPDATED, 'Set component "field_subtitle" on the view display "entity_test.entity_test.default".'],
-      [Reporter::CREATED, 'Created field "field_subtitle" on entity_test.entity_test.'],
+      [Reporter::CREATED, 'Created field "field_subtitle" on "entity_test.entity_test".'],
     ], $this->reportedMessages());
   }
 
@@ -191,16 +192,19 @@ class FieldHelperTest extends TestCase {
   }
 
   /**
-   * Tests that attachToBundles() rejects an unknown field storage.
+   * Tests that attachToBundles() warns and skips an unknown field storage.
    */
-  public function testAttachToBundlesRequiresStorage(): void {
+  public function testAttachToBundlesStorageNotFound(): void {
     $field_storage_config_storage = $this->mockStorage('field_storage_config');
-    $field_storage_config_storage->method('load')->willReturn(NULL);
+    $field_storage_config_storage->method('load')->with('entity_test.field_subtitle')->willReturn(NULL);
 
-    $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('Field storage "entity_test.field_subtitle" does not exist');
+    $this->entityDisplayRepository->expects($this->never())->method('getFormDisplay');
+    $this->messenger->expects($this->once())->method('addWarning');
 
-    $this->createField()->attachToBundles('field_subtitle', 'entity_test', ['page']);
+    $result = $this->createField()->attachToBundles('entity_test', ['page'], 'field_subtitle');
+
+    $this->assertSame([], $result);
+    $this->assertSame([[Reporter::SKIPPED, 'Field storage "entity_test.field_subtitle" not found - skipped.']], $this->reportedMessages());
   }
 
   /**
@@ -236,85 +240,107 @@ class FieldHelperTest extends TestCase {
     $this->entityDisplayRepository->method('getFormDisplay')->willReturn($form_display);
     $this->entityDisplayRepository->method('getViewDisplay')->willReturn($view_display);
 
-    $result = $this->createField()->attachToBundles('field_subtitle', 'entity_test', ['page', 'landing']);
+    $result = $this->createField()->attachToBundles('entity_test', ['page', 'landing'], 'field_subtitle');
 
     $this->assertSame(['page' => $instance_page, 'landing' => $instance_landing], $result);
   }
 
   /**
-   * Tests that delete() deletes every matching storage and reports each one.
-   *
-   * @dataProvider dataProviderDelete
+   * Tests that delete() deletes the storage of 1 entity type and reports it.
    */
-  #[DataProvider('dataProviderDelete')]
-  public function testDelete(string $field_name, ?string $entity_type, array $expected_properties, array $storage_ids): void {
-    $storages = [];
-
-    foreach ($storage_ids as $storage_id) {
-      $storage = $this->createMock(FieldStorageConfigInterface::class);
-      $storage->method('id')->willReturn($storage_id);
-      $storage->expects($this->once())->method('delete');
-      $storages[$storage_id] = $storage;
-    }
+  public function testDelete(): void {
+    $storage = $this->createMock(FieldStorageConfigInterface::class);
+    $storage->expects($this->once())->method('delete');
 
     $field_storage_config_storage = $this->mockStorage('field_storage_config');
-    $field_storage_config_storage->expects($this->once())->method('loadByProperties')->with($expected_properties)->willReturn($storages);
-    $field_storage_config_storage->expects($this->never())->method('load');
+    $field_storage_config_storage->expects($this->once())->method('load')->with('node.field_tags')->willReturn($storage);
 
     $this->fieldPurger->expects($this->once())->method('purgeBatch');
     $this->deletedFieldsRepository->method('getFieldDefinitions')->willReturn([]);
     $this->deletedFieldsRepository->method('getFieldStorageDefinitions')->willReturn([]);
 
-    $this->createField()->delete($field_name, $entity_type);
+    $this->createField()->delete('node', 'field_tags');
 
-    $expected = array_map(fn(string $storage_id): array => [Reporter::DELETED, sprintf('Deleted field storage "%s" and purged data.', $storage_id)], $storage_ids);
-    $this->assertSame($expected, $this->reportedMessages());
-    $this->assertSame(count($storage_ids), $this->reporter->count(Reporter::DELETED));
+    $this->assertSame([[Reporter::DELETED, 'Deleted field storage "node.field_tags" and purged data.']], $this->reportedMessages());
+    $this->assertSame(1, $this->reporter->count(Reporter::DELETED));
   }
 
   /**
-   * Data provider for testDelete().
-   *
-   * @return array<string, array{string, string|null, array<string, string>, string[]}>
-   *   Field name, entity type, expected lookup properties and storage IDs.
+   * Tests that delete() warns and skips when the storage does not exist.
    */
-  public static function dataProviderDelete(): array {
-    return [
-      'every entity type' => ['field_tags', NULL, ['field_name' => 'field_tags'], ['node.field_tags', 'user.field_tags']],
-      'single entity type' => ['field_tags', 'node', ['field_name' => 'field_tags', 'entity_type' => 'node'], ['node.field_tags']],
-      'storage ID' => ['user.field_tags', NULL, ['field_name' => 'field_tags', 'entity_type' => 'user'], ['user.field_tags']],
-    ];
-  }
-
-  /**
-   * Tests that delete() warns and skips when no storage matches.
-   *
-   * @dataProvider dataProviderDeleteNotFound
-   */
-  #[DataProvider('dataProviderDeleteNotFound')]
-  public function testDeleteNotFound(string $field_name, ?string $entity_type, string $expected_message): void {
+  public function testDeleteNotFound(): void {
     $field_storage_config_storage = $this->mockStorage('field_storage_config');
-    $field_storage_config_storage->method('loadByProperties')->willReturn([]);
+    $field_storage_config_storage->method('load')->with('node.field_missing')->willReturn(NULL);
 
     $this->fieldPurger->expects($this->never())->method('purgeBatch');
     $this->messenger->expects($this->once())->method('addWarning');
 
-    $this->createField()->delete($field_name, $entity_type);
+    $this->createField()->delete('node', 'field_missing');
 
-    $this->assertSame([[Reporter::SKIPPED, $expected_message]], $this->reportedMessages());
+    $this->assertSame([[Reporter::SKIPPED, 'Field storage "node.field_missing" not found - skipped.']], $this->reportedMessages());
   }
 
   /**
-   * Data provider for testDeleteNotFound().
-   *
-   * @return array<string, array{string, string|null, string}>
-   *   Field name, entity type and the expected warning.
+   * Tests that deleteInstance() deletes the instance and reports it.
    */
-  public static function dataProviderDeleteNotFound(): array {
+  public function testDeleteInstance(): void {
+    $instance = $this->createMock(FieldConfigInterface::class);
+    $instance->expects($this->once())->method('delete');
+
+    $field_config_storage = $this->mockStorage('field_config');
+    $field_config_storage->method('load')->with('node.article.field_tags')->willReturn($instance);
+
+    $this->fieldPurger->expects($this->once())->method('purgeBatch');
+    $this->deletedFieldsRepository->method('getFieldDefinitions')->willReturn([]);
+    $this->deletedFieldsRepository->method('getFieldStorageDefinitions')->willReturn([]);
+
+    $this->createField()->deleteInstance('node', 'article', 'field_tags');
+
+    $this->assertSame([[Reporter::DELETED, 'Deleted field instance "field_tags" from "node.article".']], $this->reportedMessages());
+  }
+
+  /**
+   * Tests that deleteInstance() warns and skips when the instance is missing.
+   */
+  public function testDeleteInstanceNotFound(): void {
+    $field_config_storage = $this->mockStorage('field_config');
+    $field_config_storage->method('load')->with('node.article.field_missing')->willReturn(NULL);
+
+    $this->fieldPurger->expects($this->never())->method('purgeBatch');
+    $this->messenger->expects($this->once())->method('addWarning');
+
+    $this->createField()->deleteInstance('node', 'article', 'field_missing');
+
+    $this->assertSame([[Reporter::SKIPPED, 'Field instance "field_missing" not found on "node.article" - skipped.']], $this->reportedMessages());
+  }
+
+  /**
+   * Tests that every method rejects an unknown entity type before any lookup.
+   *
+   * @dataProvider dataProviderUnknownEntityType
+   */
+  #[DataProvider('dataProviderUnknownEntityType')]
+  public function testUnknownEntityType(string $method, array $arguments): void {
+    $this->entityTypeManager->expects($this->never())->method('getStorage');
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Entity type "field_tags" does not exist.');
+
+    $this->createField()->{$method}(...$arguments);
+  }
+
+  /**
+   * Data provider for testUnknownEntityType().
+   *
+   * @return array<string, array{string, array<int, mixed>}>
+   *   Method name and arguments with a field name in the entity type position.
+   */
+  public static function dataProviderUnknownEntityType(): array {
     return [
-      'field name' => ['field_missing', NULL, 'Field storage "field_missing" not found - skipped.'],
-      'field name and entity type' => ['field_missing', 'node', 'Field storage "node.field_missing" not found - skipped.'],
-      'storage ID' => ['node.field_missing', NULL, 'Field storage "node.field_missing" not found - skipped.'],
+      'create' => ['create', ['field_tags', 'article', 'node', ['type' => 'string']]],
+      'attachToBundles' => ['attachToBundles', ['field_tags', ['article'], 'node']],
+      'delete' => ['delete', ['field_tags', 'node']],
+      'deleteInstance' => ['deleteInstance', ['field_tags', 'node', 'article']],
     ];
   }
 
@@ -323,10 +349,9 @@ class FieldHelperTest extends TestCase {
    */
   public function testDeletePurgeStopsAtLimit(): void {
     $storage = $this->createMock(FieldStorageConfigInterface::class);
-    $storage->method('id')->willReturn('node.field_tags');
 
     $field_storage_config_storage = $this->mockStorage('field_storage_config');
-    $field_storage_config_storage->method('loadByProperties')->willReturn(['node.field_tags' => $storage]);
+    $field_storage_config_storage->method('load')->willReturn($storage);
 
     $this->fieldPurger->expects($this->exactly(3))->method('purgeBatch');
     $this->deletedFieldsRepository->method('getFieldDefinitions')->willReturn([$this->createMock(FieldDefinitionInterface::class)]);
@@ -334,7 +359,7 @@ class FieldHelperTest extends TestCase {
 
     $field = $this->createField();
     (new \ReflectionProperty($field, 'purgeBatchLimit'))->setValue($field, 3);
-    $field->delete('field_tags');
+    $field->delete('node', 'field_tags');
 
     $this->assertSame([
       [Reporter::SKIPPED, 'Stopped purging deleted field data after 3 batches; cron purges the rest.'],
@@ -347,17 +372,16 @@ class FieldHelperTest extends TestCase {
    */
   public function testDeletePurgeRepeatsUntilEmpty(): void {
     $storage = $this->createMock(FieldStorageConfigInterface::class);
-    $storage->method('id')->willReturn('node.field_tags');
 
     $field_storage_config_storage = $this->mockStorage('field_storage_config');
-    $field_storage_config_storage->method('loadByProperties')->willReturn(['node.field_tags' => $storage]);
+    $field_storage_config_storage->method('load')->willReturn($storage);
 
     $this->fieldPurger->expects($this->exactly(2))->method('purgeBatch');
     $this->deletedFieldsRepository->method('getFieldDefinitions')->willReturnOnConsecutiveCalls([$this->createMock(FieldDefinitionInterface::class)], []);
     $this->deletedFieldsRepository->method('getFieldStorageDefinitions')->willReturn([]);
     $this->messenger->expects($this->never())->method('addWarning');
 
-    $this->createField()->delete('field_tags');
+    $this->createField()->delete('node', 'field_tags');
 
     $this->assertSame(1, $this->reporter->count(Reporter::DELETED));
     $this->assertSame(0, $this->reporter->count(Reporter::SKIPPED));
