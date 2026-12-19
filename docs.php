@@ -269,10 +269,16 @@ function build_signature(string $method_name, string $raw_params, string $return
  *
  * @return array<string, string>|null
  *   Array with 'description' and 'example' keys, or NULL if the docblock
- *   holds only {@inheritdoc} and tags.
+ *   holds only {@inheritdoc} and tags, or marks the method as deprecated.
  */
 function parse_method_docblock(string $docblock): ?array {
   if (docblock_is_inheritdoc($docblock)) {
+    return NULL;
+  }
+
+  $outside_code = (string) preg_replace('/@code\b.*?@endcode\b/s', '', $docblock);
+
+  if (preg_match('/^\s*\*\s*@deprecated\b/m', $outside_code)) {
     return NULL;
   }
 

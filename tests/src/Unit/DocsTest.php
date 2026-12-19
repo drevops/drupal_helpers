@@ -391,6 +391,40 @@ EOD,
         NULL,
       ],
 
+      'deprecated returns null' => [
+        <<<'EOD'
+/**
+ * Delete all menu links from a menu.
+ *
+ * @code
+ * Helper::menu()->deleteTree('main');
+ * @endcode
+ *
+ * @deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use
+ *   ::deleteAll() instead.
+ */
+EOD,
+        NULL,
+      ],
+
+      'deprecated inside code still returns data' => [
+        <<<'EOD'
+/**
+ * Render a docblock.
+ *
+ * @code
+ * $docblock = <<<'TXT'
+ * @deprecated in example:1.0.0
+ * TXT;
+ * @endcode
+ */
+EOD,
+        [
+          'description' => 'Render a docblock.',
+          'example' => "\$docblock = <<<'TXT'\n@deprecated in example:1.0.0\nTXT;",
+        ],
+      ],
+
       'inheritdoc with code is parsed without inheritdoc description' => [
         <<<'EOD'
 /**

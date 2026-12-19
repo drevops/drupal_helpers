@@ -211,7 +211,7 @@ None.
 >  URL alias helpers for deploy hooks.
 
 <details>
-  <summary>Create a URL alias.<br/><code>create(string $path, string $alias, ?string $langcode = NULL, bool $skip_existing = TRUE): ?PathAliasInterface</code></summary>
+  <summary>Create a URL alias.<br/><code>create(string $path, string $alias, ?string $langcode = NULL, bool $skip_existing = TRUE): PathAliasInterface</code></summary>
 
 ```php
 Helper::alias()->create('/node/1', '/about-us');
@@ -296,6 +296,15 @@ Helper::alias()->deleteAll();
 </details>
 
 <details>
+  <summary>Export all URL aliases to a CSV file.<br/><code>exportToCsv(string $file_path): string</code></summary>
+
+```php
+Helper::alias()->exportToCsv('/path/to/aliases.csv');
+```
+
+</details>
+
+<details>
   <summary>Import URL aliases from a CSV file.<br/><code>importFromCsv(string $file_path): ?string</code></summary>
 
 ```php
@@ -304,6 +313,20 @@ Helper::alias()->importFromCsv('/path/to/aliases.csv');
 // With sandbox for large files:
 function my_module_deploy_001(array &$sandbox): ?string {
   return Helper::alias($sandbox)->importFromCsv('/path/to/aliases.csv');
+}
+```
+
+</details>
+
+<details>
+  <summary>Delete URL aliases listed in a CSV file.<br/><code>deleteFromCsv(string $file_path): ?string</code></summary>
+
+```php
+Helper::alias()->deleteFromCsv('/path/to/remove.csv');
+
+// With sandbox for large files:
+function my_module_deploy_001(array &$sandbox): ?string {
+  return Helper::alias($sandbox)->deleteFromCsv('/path/to/remove.csv');
 }
 ```
 
@@ -714,10 +737,19 @@ $yaml = Helper::menu()->exportTree('main', Menu::FORMAT_YAML);
 </details>
 
 <details>
-  <summary>Delete all menu links from a menu.<br/><code>deleteTree(string $menu_name): ?string</code></summary>
+  <summary>Delete all menu links from a menu.<br/><code>deleteAll(string $menu_name): ?string</code></summary>
 
 ```php
-Helper::menu()->deleteTree('main');
+Helper::menu()->deleteAll('main');
+```
+
+</details>
+
+<details>
+  <summary>Find a menu link by title.<br/><code>find(string $title, ?string $menu_name = NULL): ?MenuLinkContentInterface</code></summary>
+
+```php
+$link = Helper::menu()->find('About', 'main');
 ```
 
 </details>
@@ -732,7 +764,7 @@ $link = Helper::menu()->findItem('main', ['title' => 'About']);
 </details>
 
 <details>
-  <summary>Update properties on an existing menu link found by properties.<br/><code>updateItem(string $menu_name, array $find_properties, array $updates): ?MenuLinkContentInterface</code></summary>
+  <summary>Update properties on an existing menu link found by properties.<br/><code>updateItem(string $menu_name, array $properties, array $updates): ?MenuLinkContentInterface</code></summary>
 
 ```php
 Helper::menu()->updateItem('main', ['title' => 'About'], [
@@ -781,12 +813,12 @@ Helper::module()->uninstall('ghost_module', function (string $module): void {
 >  Redirect helpers for deploy hooks.
 
 <details>
-  <summary>Create a redirect.<br/><code>create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): mixed</code></summary>
+  <summary>Create a redirect.<br/><code>create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): ContentEntityInterface</code></summary>
 
 ```php
 Helper::redirect()->create('old-page', '/new-page');
 Helper::redirect()->create('legacy', 'https://example.com', 302);
-Helper::redirect()->create('vieux', '/nouveau', 301, TRUE, 'fr');
+Helper::redirect()->create('vieux', '/nouveau', langcode: 'fr');
 ```
 
 </details>
@@ -805,10 +837,11 @@ Helper::redirect()->createMultiple([
 </details>
 
 <details>
-  <summary>Delete redirects by source path.<br/><code>deleteBySource(string $source_path): int</code></summary>
+  <summary>Delete redirects by source path.<br/><code>deleteBySource(string $source_path, ?string $langcode = NULL): int</code></summary>
 
 ```php
 Helper::redirect()->deleteBySource('old-page');
+Helper::redirect()->deleteBySource('vieux', 'fr');
 ```
 
 </details>
@@ -970,6 +1003,27 @@ Helper::term()->deleteAll('tags');
 
 ```php
 $term = Helper::term()->find('News', 'tags');
+```
+
+</details>
+
+<details>
+  <summary>Find a term by properties.<br/><code>findItem(string $vocabulary, array $properties): ?TermInterface</code></summary>
+
+```php
+$term = Helper::term()->findItem('tags', ['name' => 'News']);
+```
+
+</details>
+
+<details>
+  <summary>Update properties on an existing term found by properties.<br/><code>updateItem(string $vocabulary, array $properties, array $updates): ?TermInterface</code></summary>
+
+```php
+Helper::term()->updateItem('tags', ['name' => 'News'], [
+  'name' => 'Latest news',
+  'weight' => 5,
+]);
 ```
 
 </details>

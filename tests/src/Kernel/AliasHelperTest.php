@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Alias;
@@ -68,7 +69,6 @@ class AliasHelperTest extends KernelTestBase {
   public function testCreate(): void {
     $alias = $this->aliasHelper->create('/node/1', '/about-us');
 
-    $this->assertInstanceOf(PathAliasInterface::class, $alias);
     $this->assertEquals('/node/1', $alias->getPath());
     $this->assertEquals('/about-us', $alias->getAlias());
     $this->assertEquals(LanguageInterface::LANGCODE_NOT_SPECIFIED, $alias->get('langcode')->value);
@@ -80,7 +80,6 @@ class AliasHelperTest extends KernelTestBase {
   public function testCreateWithLangcode(): void {
     $alias = $this->aliasHelper->create('/node/2', '/a-propos', 'fr');
 
-    $this->assertInstanceOf(PathAliasInterface::class, $alias);
     $this->assertEquals('fr', $alias->get('langcode')->value);
   }
 
@@ -90,7 +89,6 @@ class AliasHelperTest extends KernelTestBase {
   public function testCreateNormalizesPaths(): void {
     $alias = $this->aliasHelper->create('node/3', 'about');
 
-    $this->assertInstanceOf(PathAliasInterface::class, $alias);
     $this->assertEquals('/node/3', $alias->getPath());
     $this->assertEquals('/about', $alias->getAlias());
   }
@@ -102,8 +100,6 @@ class AliasHelperTest extends KernelTestBase {
     $first = $this->aliasHelper->create('/node/1', '/about-us');
     $second = $this->aliasHelper->create('/node/1', '/about-us');
 
-    $this->assertInstanceOf(PathAliasInterface::class, $first);
-    $this->assertInstanceOf(PathAliasInterface::class, $second);
     $this->assertEquals($first->id(), $second->id());
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
@@ -118,8 +114,6 @@ class AliasHelperTest extends KernelTestBase {
     $first = $this->aliasHelper->create('/node/1', '/about-us');
     $second = $this->aliasHelper->create('/node/2', '/about-us');
 
-    $this->assertInstanceOf(PathAliasInterface::class, $first);
-    $this->assertInstanceOf(PathAliasInterface::class, $second);
     $this->assertEquals($first->id(), $second->id());
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
@@ -143,6 +137,10 @@ class AliasHelperTest extends KernelTestBase {
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     $this->assertCount(3, $storage->loadMultiple());
+
+    $french = $this->aliasHelper->findByPath('/node/3', 'fr');
+    $this->assertInstanceOf(PathAliasInterface::class, $french);
+    $this->assertEquals('/a-propos', $french->getAlias());
   }
 
   /**
@@ -172,6 +170,21 @@ class AliasHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that lookups and updates accept aliases with trailing slashes.
+   */
+  public function testTrailingSlashAlias(): void {
+    $this->aliasHelper->create('/node/1', ' about-us/ ');
+
+    $found = $this->aliasHelper->findByAlias('/about-us/');
+    $this->assertInstanceOf(PathAliasInterface::class, $found);
+    $this->assertEquals('/about-us', $found->getAlias());
+
+    $this->reporter()->reset();
+    $this->aliasHelper->updateByPath('/node/1', '/about-us/');
+    $this->assertSame(1, $this->reporter()->count(Reporter::SKIPPED));
+  }
+
+  /**
    * Tests renaming an alias by system path.
    */
   public function testUpdateByPath(): void {
@@ -197,6 +210,50 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertEquals('/about-us', $updated->getAlias());
 
     $this->assertNull($this->aliasHelper->updateByAlias('/nonexistent', '/node/1'));
+  }
+
+  /**
+   * Tests that renaming an alias to its current value is skipped.
+   */
+  public function testUpdateByPathUnchanged(): void {
+    $created = $this->aliasHelper->create('/node/1', '/about-us');
+    $this->reporter()->reset();
+
+    $result = $this->aliasHelper->updateByPath('/node/1', 'about-us');
+
+    $this->assertInstanceOf(PathAliasInterface::class, $result);
+    $this->assertEquals($created->id(), $result->id());
+    $this->assertSame(0, $this->reporter()->count(Reporter::UPDATED));
+    $this->assertSame(1, $this->reporter()->count(Reporter::SKIPPED));
+  }
+
+  /**
+   * Tests that retargeting an alias to its current path is skipped.
+   */
+  public function testUpdateByAliasUnchanged(): void {
+    $created = $this->aliasHelper->create('/node/1', '/about-us');
+    $this->reporter()->reset();
+
+    $result = $this->aliasHelper->updateByAlias('/about-us', 'node/1');
+
+    $this->assertInstanceOf(PathAliasInterface::class, $result);
+    $this->assertEquals($created->id(), $result->id());
+    $this->assertSame(0, $this->reporter()->count(Reporter::UPDATED));
+    $this->assertSame(1, $this->reporter()->count(Reporter::SKIPPED));
+  }
+
+  /**
+   * Tests that a changed alias is saved and reported as updated.
+   */
+  public function testUpdateReportsUpdated(): void {
+    $this->aliasHelper->create('/node/1', '/about');
+    $this->reporter()->reset();
+
+    $this->aliasHelper->updateByPath('/node/1', '/about-us');
+    $this->aliasHelper->updateByAlias('/about-us', '/node/5');
+
+    $this->assertSame(2, $this->reporter()->count(Reporter::UPDATED));
+    $this->assertSame(0, $this->reporter()->count(Reporter::SKIPPED));
   }
 
   /**
@@ -280,7 +337,7 @@ class AliasHelperTest extends KernelTestBase {
     ]);
 
     $result = $this->aliasHelper->importFromCsv($csv_path);
-    $this->assertSame('Processed 3 aliases.', $result);
+    $this->assertSame('Created 3.', $result);
     $this->assertSame(3, $this->reporter()->count(Reporter::CREATED));
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
@@ -288,6 +345,133 @@ class AliasHelperTest extends KernelTestBase {
 
     $french = $this->aliasHelper->findByAlias('/a-propos', 'fr');
     $this->assertInstanceOf(PathAliasInterface::class, $french);
+
+    $neutral = $this->aliasHelper->findByPath('/node/1');
+    $this->assertInstanceOf(PathAliasInterface::class, $neutral);
+    $this->assertEquals(LanguageInterface::LANGCODE_NOT_SPECIFIED, $neutral->get('langcode')->value);
+  }
+
+  /**
+   * Tests that importing trims columns and adds leading slashes.
+   */
+  public function testImportNormalizesColumns(): void {
+    $csv_path = $this->writeCsv([[' node/1 ', ' about-us ', ' fr ']]);
+
+    $this->assertSame('Created 1.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $alias = $this->aliasHelper->findByPath('/node/1', 'fr');
+    $this->assertInstanceOf(PathAliasInterface::class, $alias);
+    $this->assertEquals('/about-us', $alias->getAlias());
+  }
+
+  /**
+   * Tests that importing renames the alias of an existing path.
+   */
+  public function testImportUpdatesExisting(): void {
+    $created = $this->aliasHelper->create('/node/1', '/about');
+    $csv_path = $this->writeCsv([['/node/1', '/about-us']]);
+
+    $this->assertSame('Updated 1.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $alias = $this->aliasHelper->findByPath('/node/1');
+    $this->assertInstanceOf(PathAliasInterface::class, $alias);
+    $this->assertEquals($created->id(), $alias->id());
+    $this->assertEquals('/about-us', $alias->getAlias());
+  }
+
+  /**
+   * Tests that importing an unchanged row skips it.
+   */
+  public function testImportSkipsUnchanged(): void {
+    $this->aliasHelper->create('/node/1', '/about-us');
+    $csv_path = $this->writeCsv([['/node/1', '/about-us']]);
+
+    $this->assertSame('Skipped 1.', $this->aliasHelper->importFromCsv($csv_path));
+  }
+
+  /**
+   * Tests that importing compares aliases in their stored form.
+   */
+  public function testImportCanonicalizesAliases(): void {
+    $this->aliasHelper->create('/node/1', '/about');
+    $this->aliasHelper->create('/node/9', '/taken');
+    $csv_path = $this->writeCsv([['/node/1', '/about/'], ['/node/4', '/taken/']]);
+
+    $this->assertSame('Skipped 1, failed 1.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
+    $this->assertCount(1, $storage->loadByProperties(['alias' => '/taken']));
+    $this->assertNull($this->aliasHelper->findByPath('/node/4'));
+  }
+
+  /**
+   * Tests that re-importing 1 of a path's aliases leaves its siblings intact.
+   */
+  public function testImportKeepsSiblingAliases(): void {
+    $this->aliasHelper->create('/node/1', '/old');
+    $this->aliasHelper->create('/node/1', '/current', skip_existing: FALSE);
+    $csv_path = $this->writeCsv([['/node/1', '/current']]);
+
+    $this->assertSame('Skipped 1.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByAlias('/old'));
+    $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByAlias('/current'));
+  }
+
+  /**
+   * Tests that importing matches existing aliases by language.
+   */
+  public function testImportMatchesByLanguage(): void {
+    $this->aliasHelper->create('/node/1', '/about-us');
+    $csv_path = $this->writeCsv([['/node/1', '/a-propos', 'fr']]);
+
+    $this->assertSame('Created 1.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $neutral = $this->aliasHelper->findByPath('/node/1', LanguageInterface::LANGCODE_NOT_SPECIFIED);
+    $this->assertInstanceOf(PathAliasInterface::class, $neutral);
+    $this->assertEquals('/about-us', $neutral->getAlias());
+  }
+
+  /**
+   * Tests that malformed and conflicting rows fail and the import continues.
+   */
+  public function testImportMalformedRows(): void {
+    $this->aliasHelper->create('/node/9', '/taken');
+    $csv_path = $this->writeCsv([
+      ['/node/1', '/one'],
+      ['', '/no-path'],
+      ['/node/3', ''],
+      ['/node/4', '/taken'],
+      ['/node/5', '/five'],
+    ]);
+
+    $result = $this->aliasHelper->importFromCsv($csv_path);
+
+    $this->assertSame('Created 2, failed 3.', $result);
+
+    $warnings = implode("\n", $this->messengerMessages('warning'));
+    $this->assertStringContainsString('Line 2: missing system path', $warnings);
+    $this->assertStringContainsString('Line 3: missing alias', $warnings);
+    $this->assertStringContainsString(Html::escape('Line 4: alias "/taken" is already in use by "/node/9"'), $warnings);
+
+    $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/5'));
+    $this->assertNull($this->aliasHelper->findByPath('/node/4'));
+  }
+
+  /**
+   * Tests that the import summary reports every status.
+   */
+  public function testImportSummaryTallies(): void {
+    $this->aliasHelper->create('/node/2', '/two');
+    $this->aliasHelper->create('/node/3', '/three');
+    $csv_path = $this->writeCsv([
+      ['/node/1', '/one'],
+      ['/node/2', '/two-renamed'],
+      ['/node/3', '/three'],
+      ['/node/4'],
+    ]);
+
+    $this->assertSame('Created 1, updated 1, skipped 1, failed 1.', $this->aliasHelper->importFromCsv($csv_path));
   }
 
   /**
@@ -312,7 +496,7 @@ class AliasHelperTest extends KernelTestBase {
       return $result;
     });
 
-    $this->assertSame('Processed 125 aliases.', $result);
+    $this->assertSame('Created 125.', $result);
     $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
@@ -327,6 +511,140 @@ class AliasHelperTest extends KernelTestBase {
     $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
 
     $this->aliasHelper->importFromCsv('/nonexistent/path/to/file.csv');
+  }
+
+  /**
+   * Tests exporting aliases to a CSV file.
+   */
+  public function testExportToCsv(): void {
+    $this->aliasHelper->create('/node/1', '/about-us');
+    $this->aliasHelper->create('/node/2', '/a-propos', 'fr');
+    $csv_path = $this->tempFile();
+
+    $result = $this->aliasHelper->exportToCsv($csv_path);
+
+    $this->assertSame(sprintf('Exported 2 aliases to %s.', $csv_path), $result);
+    $this->assertSame("/node/1,/about-us,und\n/node/2,/a-propos,fr\n", file_get_contents($csv_path));
+  }
+
+  /**
+   * Tests exporting no aliases writes an empty file.
+   */
+  public function testExportToCsvEmpty(): void {
+    $csv_path = $this->tempFile();
+
+    $this->assertSame(sprintf('Exported 0 aliases to %s.', $csv_path), $this->aliasHelper->exportToCsv($csv_path));
+    $this->assertSame('', file_get_contents($csv_path));
+  }
+
+  /**
+   * Tests exporting to an unwritable location throws an exception.
+   */
+  public function testExportToCsvUnwritable(): void {
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot write CSV file: /nonexistent/dir/aliases.csv');
+
+    $this->aliasHelper->exportToCsv('/nonexistent/dir/aliases.csv');
+  }
+
+  /**
+   * Tests exporting in chunks smaller than the alias count.
+   */
+  public function testExportToCsvChunked(): void {
+    for ($i = 0; $i < 5; $i++) {
+      $this->aliasHelper->create('/node/' . $i, '/alias-' . $i);
+    }
+    $this->aliasHelper->setBatchSize(2);
+    $csv_path = $this->tempFile();
+
+    $this->aliasHelper->exportToCsv($csv_path);
+
+    $lines = file($csv_path, FILE_IGNORE_NEW_LINES);
+    $this->assertIsArray($lines);
+    $this->assertCount(5, $lines);
+    $this->assertSame('/node/4,/alias-4,und', $lines[4]);
+  }
+
+  /**
+   * Tests that an exported file re-imports with no changes.
+   */
+  public function testExportImportRoundTrip(): void {
+    $this->aliasHelper->create('/node/1', '/about-us');
+    $this->aliasHelper->create('/node/2', '/a-propos', 'fr');
+    $csv_path = $this->tempFile();
+    $this->aliasHelper->exportToCsv($csv_path);
+
+    $this->assertSame('Skipped 2.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $this->aliasHelper->deleteAll();
+    $this->assertSame('Created 2.', $this->aliasHelper->importFromCsv($csv_path));
+
+    $french = $this->aliasHelper->findByPath('/node/2', 'fr');
+    $this->assertInstanceOf(PathAliasInterface::class, $french);
+    $this->assertEquals('/a-propos', $french->getAlias());
+  }
+
+  /**
+   * Tests deleting aliases listed in a CSV file.
+   */
+  public function testDeleteFromCsv(): void {
+    $this->aliasHelper->create('/node/1', '/one');
+    $this->aliasHelper->create('/node/2', '/two');
+    $this->aliasHelper->create('/node/3', '/three');
+    $csv_path = $this->writeCsv([['node/1'], ['/node/2', '/ignored']]);
+
+    $this->assertSame('Deleted 2.', $this->aliasHelper->deleteFromCsv($csv_path));
+
+    $this->assertNull($this->aliasHelper->findByPath('/node/1'));
+    $this->assertNull($this->aliasHelper->findByPath('/node/2'));
+    $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/3'));
+  }
+
+  /**
+   * Tests that deleting a missing alias skips it and a malformed row fails.
+   */
+  public function testDeleteFromCsvNotFoundAndMalformed(): void {
+    $csv_path = $this->writeCsv([['/node/404'], ['', '/no-path']]);
+
+    $this->assertSame('Skipped 1, failed 1.', $this->aliasHelper->deleteFromCsv($csv_path));
+
+    $this->assertStringContainsString('Line 2: missing system path', implode("\n", $this->messengerMessages('warning')));
+  }
+
+  /**
+   * Tests that deleting from a CSV file matches the language column.
+   */
+  public function testDeleteFromCsvWithLanguage(): void {
+    $this->aliasHelper->create('/node/1', '/about-us');
+    $this->aliasHelper->create('/node/1', '/a-propos', 'fr');
+    $csv_path = $this->writeCsv([['/node/1', '', 'fr']]);
+
+    $this->assertSame('Deleted 1.', $this->aliasHelper->deleteFromCsv($csv_path));
+
+    $this->assertNull($this->aliasHelper->findByPath('/node/1', 'fr'));
+    $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/1', LanguageInterface::LANGCODE_NOT_SPECIFIED));
+  }
+
+  /**
+   * Tests deleting aliases from a CSV file using sandbox batching.
+   */
+  public function testDeleteFromCsvSandbox(): void {
+    $rows = [];
+    for ($i = 0; $i < 125; $i++) {
+      $this->aliasHelper->create('/node/' . $i, '/alias-' . $i);
+      $rows[] = ['/node/' . $i];
+    }
+    $csv_path = $this->writeCsv($rows);
+
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::alias($sandbox, 50)->deleteFromCsv($csv_path));
+
+    $this->assertSame('Deleted 125.', $result);
+    $this->assertSame(3, $this->batchInvocations);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
+    $storage->resetCache();
+    /** @phpstan-ignore method.impossibleType */
+    $this->assertEmpty($storage->loadMultiple());
   }
 
   /**

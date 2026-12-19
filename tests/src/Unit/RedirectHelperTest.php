@@ -6,7 +6,6 @@ namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\drupal_helpers\Helpers\Redirect;
-use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -140,6 +139,31 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
+   * Tests the properties deleteBySource() matches on.
+   *
+   * @dataProvider dataProviderDeleteBySource
+   */
+  #[DataProvider('dataProviderDeleteBySource')]
+  public function testDeleteBySource(?string $langcode, array $expected_properties): void {
+    $redirect = $this->createMock(ContentEntityInterface::class);
+    $storage = $this->mockStorage('redirect');
+    $storage->expects($this->once())->method('loadByProperties')->with($expected_properties)->willReturn([1 => $redirect]);
+    $storage->expects($this->once())->method('delete')->with([1 => $redirect]);
+
+    $this->assertSame(1, $this->createRedirect()->deleteBySource('/old-page', $langcode));
+  }
+
+  /**
+   * Data provider for testDeleteBySource().
+   */
+  public static function dataProviderDeleteBySource(): array {
+    return [
+      'any language' => [NULL, ['redirect_source__path' => 'old-page']],
+      'single language' => ['fr', ['redirect_source__path' => 'old-page', 'language' => 'fr']],
+    ];
+  }
+
+  /**
    * Tests status code parsing for valid values.
    *
    * @dataProvider dataProviderParseStatusCode
@@ -201,16 +225,6 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
-   * Tests language parsing defaults to language-neutral.
-   */
-  public function testParseLanguage(): void {
-    $this->assertSame('und', $this->invoke('parseLanguage', ''));
-    $this->assertSame('und', $this->invoke('parseLanguage', '   '));
-    $this->assertSame('en', $this->invoke('parseLanguage', 'en'));
-    $this->assertSame('fr', $this->invoke('parseLanguage', '  fr  '));
-  }
-
-  /**
    * Tests validating and normalizing a well-formed import row.
    */
   public function testValidateImportRow(): void {
@@ -256,23 +270,6 @@ class RedirectHelperTest extends TestCase {
     $this->expectExceptionMessage('missing source path');
 
     $this->invoke('validateDeleteRow', ['line' => 1, 'source' => '  ', 'target' => '', 'status_code' => '', 'language' => '']);
-  }
-
-  /**
-   * Tests the CSV run summary is built from the accumulated tally.
-   */
-  public function testSummarizeCsvTally(): void {
-    $redirect = $this->createRedirect();
-    (new \ReflectionProperty($redirect, 'batchResults'))->setValue($redirect, [Reporter::CREATED => 2, Reporter::UPDATED => 1, Reporter::FAILED => 1, 'unknown' => 5]);
-
-    $this->assertSame('Created 2, updated 1, failed 1.', $this->invokeOn($redirect, 'summarizeCsvTally'));
-  }
-
-  /**
-   * Tests the CSV run summary reports no changes for an empty tally.
-   */
-  public function testSummarizeCsvTallyEmpty(): void {
-    $this->assertSame('No changes.', $this->invoke('summarizeCsvTally'));
   }
 
   /**

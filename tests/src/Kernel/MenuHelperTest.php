@@ -11,6 +11,7 @@ use Drupal\menu_link_content\MenuLinkContentInterface;
 use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
@@ -71,6 +72,12 @@ class MenuHelperTest extends KernelTestBase {
     $links = $this->menuHelper->createTree('main', $tree);
 
     $this->assertCount(2, $links);
+
+    foreach ($links as $id => $link) {
+      $this->assertEquals($link->id(), $id);
+    }
+
+    $links = array_values($links);
     $this->assertEquals('Home', $links[0]->getTitle());
     $this->assertEquals('internal:/', $links[0]->get('link')->first()->get('uri')->getValue());
     $this->assertEquals('About', $links[1]->getTitle());
@@ -91,7 +98,7 @@ class MenuHelperTest extends KernelTestBase {
       ],
     ];
 
-    $links = $this->menuHelper->createTree('main', $tree);
+    $links = array_values($this->menuHelper->createTree('main', $tree));
 
     $this->assertCount(3, $links);
 
@@ -112,7 +119,7 @@ class MenuHelperTest extends KernelTestBase {
       'External' => 'https://example.com',
     ];
 
-    $links = $this->menuHelper->createTree('main', $tree);
+    $links = array_values($this->menuHelper->createTree('main', $tree));
 
     $this->assertCount(1, $links);
     $this->assertEquals('https://example.com', $links[0]->get('link')->first()->get('uri')->getValue());
@@ -257,7 +264,7 @@ class MenuHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertCount(2, $storage->loadByProperties(['menu_name' => 'main']));
 
-    $this->assertSame(['Refused to delete every link in "main" from an empty sync tree; use deleteTree() to clear it intentionally.'], $this->messengerMessages('warning'));
+    $this->assertSame(['Refused to delete every link in "main" from an empty sync tree; use deleteAll() to clear it intentionally.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -324,7 +331,7 @@ class MenuHelperTest extends KernelTestBase {
     $exported = $this->menuHelper->exportTree('main');
     $this->assertIsArray($exported);
 
-    $this->menuHelper->deleteTree('main');
+    $this->menuHelper->deleteAll('main');
     $this->menuHelper->createTree('main', $exported);
 
     $this->assertSame($tree, $this->menuHelper->exportTree('main'));
@@ -363,7 +370,7 @@ class MenuHelperTest extends KernelTestBase {
     $exported = $this->menuHelper->exportTree('main');
     $this->assertIsArray($exported);
 
-    $this->menuHelper->deleteTree('main');
+    $this->menuHelper->deleteAll('main');
     $this->menuHelper->createTree('main', $exported);
 
     $this->assertSame($tree, $this->menuHelper->exportTree('main'));
@@ -515,14 +522,14 @@ class MenuHelperTest extends KernelTestBase {
   /**
    * Tests deleting all menu links from a menu.
    */
-  public function testDeleteTree(): void {
+  public function testDeleteAll(): void {
     $this->menuHelper->createTree('main', [
       'Home' => '/',
       'About' => '/about',
       'Contact' => '/contact',
     ]);
 
-    $result = $this->menuHelper->deleteTree('main');
+    $result = $this->menuHelper->deleteAll('main');
 
     $this->assertSame('Processed 3 menu_link_content entities.', $result);
 
@@ -534,7 +541,7 @@ class MenuHelperTest extends KernelTestBase {
   /**
    * Tests deleting menu links in sandbox batch mode.
    */
-  public function testDeleteTreeSandbox(): void {
+  public function testDeleteAllSandbox(): void {
     $tree = [];
     for ($i = 0; $i < 125; $i++) {
       $tree['Link ' . $i] = '/link-' . $i;
@@ -544,7 +551,7 @@ class MenuHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertCount(125, $storage->loadByProperties(['menu_name' => 'main']));
 
-    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::menu($sandbox)->deleteTree('main'));
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::menu($sandbox)->deleteAll('main'));
 
     $this->assertSame('Processed 125 menu_link_content entities.', $result);
     $this->assertSame(3, $this->batchInvocations);
@@ -554,7 +561,73 @@ class MenuHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests finding a menu link by title.
+   * Tests that deleteTree() deletes all links and triggers a deprecation.
+   */
+  #[IgnoreDeprecations]
+  public function testDeleteTreeDeprecated(): void {
+    $this->menuHelper->createTree('main', ['Home' => '/', 'About' => '/about']);
+
+    $this->expectUserDeprecationMessage('Menu::deleteTree() is deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use Menu::deleteAll() instead. See https://github.com/drevops/drupal_helpers#menu');
+
+    $result = $this->menuHelper->deleteTree('main');
+
+    $this->assertNotNull($result);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
+    $this->assertEmpty($storage->loadByProperties(['menu_name' => 'main']));
+  }
+
+  /**
+   * Tests that created, updated and deleted messages include the link ID.
+   */
+  public function testMessagesIncludeLinkId(): void {
+    $links = $this->menuHelper->createTree('main', ['Home' => '/', 'About' => '/about']);
+    $ids = array_keys($links);
+
+    $this->menuHelper->createTree('main', ['Home' => '/home'], Menu::MODE_SYNC);
+
+    $messages = implode("\n", $this->messengerMessages('status'));
+    $this->assertStringContainsString(sprintf('Created menu link "Home" (id: %s) in "main".', $ids[0]), $messages);
+    $this->assertStringContainsString(sprintf('Updated menu link "Home" (id: %s) in "main".', $ids[0]), $messages);
+    $this->assertStringContainsString(sprintf('Deleted menu link "About" (id: %s) from "main".', $ids[1]), $messages);
+  }
+
+  /**
+   * Tests finding a menu link by title within a menu.
+   */
+  public function testFind(): void {
+    $this->menuHelper->createTree('main', ['Home' => '/', 'About' => '/about']);
+
+    $link = $this->menuHelper->find('About', 'main');
+
+    $this->assertNotNull($link);
+    $this->assertEquals('About', $link->getTitle());
+    $this->assertEquals('main', $link->getMenuName());
+  }
+
+  /**
+   * Tests finding a menu link by title across all menus.
+   */
+  public function testFindAllMenus(): void {
+    $this->container->get('entity_type.manager')->getStorage('menu')->create(['id' => 'utility', 'label' => 'Utility'])->save();
+    $this->menuHelper->createTree('utility', ['Privacy' => '/privacy']);
+
+    $link = $this->menuHelper->find('Privacy');
+
+    $this->assertNotNull($link);
+    $this->assertEquals('utility', $link->getMenuName());
+    $this->assertNull($this->menuHelper->find('Privacy', 'main'));
+  }
+
+  /**
+   * Tests finding a non-existent menu link by title returns NULL.
+   */
+  public function testFindNotFound(): void {
+    $this->assertNull($this->menuHelper->find('Ghost', 'main'));
+  }
+
+  /**
+   * Tests finding a menu link by properties.
    */
   public function testFindItem(): void {
     $this->menuHelper->createTree('main', [
@@ -625,6 +698,18 @@ class MenuHelperTest extends KernelTestBase {
     $this->assertInstanceOf(MenuLinkContentInterface::class, $link);
 
     return $link;
+  }
+
+  /**
+   * Tests updating a menu link with named arguments.
+   */
+  public function testUpdateItemNamedArguments(): void {
+    $this->menuHelper->createTree('main', ['About' => '/about']);
+
+    $updated = $this->menuHelper->updateItem(menu_name: 'main', properties: ['title' => 'About'], updates: ['title' => 'About us']);
+
+    $this->assertNotNull($updated);
+    $this->assertEquals('About us', $updated->getTitle());
   }
 
 }
