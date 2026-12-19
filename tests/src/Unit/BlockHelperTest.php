@@ -101,7 +101,7 @@ class BlockHelperTest extends TestCase {
   }
 
   /**
-   * Tests that a derivative plugin id is sanitised into the machine name.
+   * Tests that a derivative plugin id is sanitized into the machine name.
    */
   public function testPlaceDerivesIdFromDerivativePlugin(): void {
     $entity = $this->createMock(EntityInterface::class);
