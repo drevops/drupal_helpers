@@ -12,12 +12,21 @@ use Drupal\menu_link_content\MenuLinkContentInterface;
 
 /**
  * Menu link helpers for deploy hooks.
+ *
+ * Requires the core 'menu_link_content' module.
  */
 class Menu extends HelperBase {
 
   use PathUriTrait;
   use TreeExportTrait;
   use TreeSyncTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['menu_link_content'];
+  }
 
   /**
    * Create menu links from a nested tree structure.
