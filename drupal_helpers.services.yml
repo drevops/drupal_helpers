@@ -13,13 +13,13 @@ services:
     arguments: ['@entity_type.manager', '@drupal_helpers.reporter']
   drupal_helpers.field:
     class: Drupal\drupal_helpers\Helpers\Field
-    arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@entity_field.deleted_fields_repository', '@entity_display.repository', '@Drupal\Core\Field\FieldPurger']
+    arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@entity_field.deleted_fields_repository', '@drupal_helpers.display', '@Drupal\Core\Field\FieldPurger']
   drupal_helpers.entity:
     class: Drupal\drupal_helpers\Helpers\Entity
     arguments: ['@entity_type.manager', '@drupal_helpers.reporter']
   drupal_helpers.config:
     class: Drupal\drupal_helpers\Helpers\Config
-    arguments: ['@config.factory', '@config.storage', '@extension.list.module', '@drupal_helpers.reporter']
+    arguments: ['@config.factory', '@extension.list.module', '@drupal_helpers.reporter']
   drupal_helpers.user:
     class: Drupal\drupal_helpers\Helpers\User
     arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@password_generator']
@@ -43,4 +43,4 @@ services:
     arguments: ['@module_installer', '@extension.list.module', '@config.factory', '@config.manager', '@config.storage', '@update.update_hook_registry', '@update.post_update_registry', '@router.builder', '@drupal_helpers.reporter']
   drupal_helpers.translation:
     class: Drupal\drupal_helpers\Helpers\Translation
-    arguments: ['@entity_type.manager', '@drupal_helpers.reporter', '@?locale.storage']
+    arguments: ['@drupal_helpers.reporter', '@?locale.storage']

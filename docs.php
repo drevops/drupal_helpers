@@ -83,13 +83,10 @@ function extract_info(string $base_path): array {
   sort($files);
 
   $skip = ['HelperBase'];
-  // Methods inherited from base classes that should not be documented.
+  // Public methods that helper files override from HelperBase and that are
+  // not part of the helper API.
   $skip_methods = [
     'requiredModules',
-    'setSandbox',
-    'setBatchSize',
-    'batch',
-    'batchEntity',
   ];
 
   foreach ($files as $file) {
@@ -167,8 +164,10 @@ function extract_class_info(string $fqcn, string $src_file, string $base_path, a
  *   First line of the class docblock.
  */
 function parse_class_description(string $source): string {
-  // Find the class docblock - the last docblock before "class ".
-  if (preg_match('#/\*\*\s*\n(.*?)\*/\s*\n\s*class\s#s', $source, $match)) {
+  // Match the docblock directly before the class declaration. The body cannot
+  // contain "*/", so the match cannot start at an earlier docblock. Attribute
+  // lines and class modifiers may sit between the docblock and "class".
+  if (preg_match('#/\*\*\s*\n((?:(?!\*/).)*)\*/\s*\n(?:\s*\#\[[^\n]*\]\s*\n)*\s*(?:(?:final|abstract|readonly)\s+)*class\s#s', $source, $match)) {
     $lines = explode("\n", $match[1]);
     foreach ($lines as $line) {
       $line = preg_replace('/^\s*\*\s?/', '', $line);
@@ -197,9 +196,9 @@ function parse_class_description(string $source): string {
 function parse_methods(string $source, array $skip_methods): array {
   $methods = [];
 
-  // Match docblock immediately followed by public function declaration.
-  // The docblock must start with /** on its own line and cannot contain
-  // another */ before the closing */.
+  // Match a docblock immediately followed by a public function declaration.
+  // The docblock starts with /** on its own line, and every following line
+  // starts with "*", so a match cannot run across code or another "/**".
   $pattern = '#(/\*\*\n(?:[ \t]*\*[^\n]*\n)*?[ \t]*\*/)\s*\n\s*public\s+(?:static\s+)?function\s+(\w+)\s*\(([^)]*)\)\s*:\s*([^\s{]+)#';
 
   if (!preg_match_all($pattern, $source, $matches, PREG_SET_ORDER)) {
@@ -270,10 +269,10 @@ function build_signature(string $method_name, string $raw_params, string $return
  *
  * @return array<string, string>|null
  *   Array with 'description' and 'example' keys, or NULL if the docblock
- *   is just {@inheritdoc}.
+ *   holds only {@inheritdoc} and tags.
  */
 function parse_method_docblock(string $docblock): ?array {
-  if (preg_match('/\{@inheritdoc\}/', $docblock) && !preg_match('/@code/', $docblock)) {
+  if (docblock_is_inheritdoc($docblock)) {
     return NULL;
   }
 
@@ -308,7 +307,7 @@ function parse_method_docblock(string $docblock): ?array {
     }
 
     // Skip tag lines so a tag is never taken as the description.
-    if (str_starts_with(trim($line), '@')) {
+    if (str_starts_with(trim($line), '@') || trim($line) === '{@inheritdoc}') {
       continue;
     }
 
@@ -323,6 +322,39 @@ function parse_method_docblock(string $docblock): ?array {
   }
 
   return $result;
+}
+
+/**
+ * Check whether a docblock holds only {@inheritdoc} and tags.
+ *
+ * @param string $docblock
+ *   The raw docblock string.
+ *
+ * @return bool
+ *   TRUE when {@inheritdoc} is the only text outside tags.
+ */
+function docblock_is_inheritdoc(string $docblock): bool {
+  if (str_contains($docblock, '@code')) {
+    return FALSE;
+  }
+
+  $text = [];
+
+  foreach (explode("\n", $docblock) as $line) {
+    $line = trim((string) preg_replace('#^\s*/?\*+/?\s?#', '', $line));
+
+    // Tags close a docblock, so every line from the first tag on describes a
+    // tag.
+    if (str_starts_with($line, '@')) {
+      break;
+    }
+
+    if ($line !== '') {
+      $text[] = $line;
+    }
+  }
+
+  return $text === ['{@inheritdoc}'];
 }
 
 /**

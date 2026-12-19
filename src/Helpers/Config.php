@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\drupal_helpers\Helpers;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\drupal_helpers\Report\Reporter;
@@ -28,7 +27,6 @@ class Config {
 
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
-    protected StorageInterface $configStorage,
     protected ModuleExtensionList $moduleExtensionList,
     protected Reporter $reporter,
   ) {}
@@ -182,6 +180,15 @@ class Config {
     }
 
     $data = Yaml::parseFile($file_path);
+
+    if (!is_array($data)) {
+      $this->reporter->failed($this->t('Config file "@file" does not contain a mapping.', [
+        '@file' => $file_path,
+      ]), severity: Reporter::SEVERITY_ERROR);
+
+      return;
+    }
+
     $config = $this->configFactory->getEditable($config_name);
     $existed = !$config->isNew();
     $config->setData($data)->save();
@@ -239,10 +246,6 @@ class Config {
     }
 
     $this->set('system.site', 'page.front', $path);
-
-    $this->reporter->message($this->t('Set front page to "@path".', [
-      '@path' => $path,
-    ]));
   }
 
   /**

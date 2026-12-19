@@ -37,7 +37,7 @@ class TreeExportTraitTest extends TestCase {
    */
   #[DataProvider('dataProviderRenderPhp')]
   public function testRenderPhp(array $tree, string $expected): void {
-    $this->assertSame($expected, $this->helper->doRenderTree($tree, TreeExportTraitTestHelper::FORMAT_PHP));
+    $this->assertSame($expected, $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_PHP));
   }
 
   /**
@@ -58,7 +58,62 @@ class TreeExportTraitTest extends TestCase {
         ["O'Brien"],
         "[\n  'O\\'Brien',\n]",
       ],
+      'numeric parent key' => [
+        [0 => 'News', 2020 => ['January', 'February'], 1 => 'Events'],
+        "[\n  'News',\n  2020 => [\n    'January',\n    'February',\n  ],\n  1 => 'Events',\n]",
+      ],
+      'numeric parent key first' => [
+        [2020 => ['January'], 0 => 'News'],
+        "[\n  2020 => [\n    'January',\n  ],\n  0 => 'News',\n]",
+      ],
+      'leaf keys skipping a parent key' => [
+        [0 => 'News', 1 => ['Child'], 2 => 'Events'],
+        "[\n  'News',\n  [\n    'Child',\n  ],\n  'Events',\n]",
+      ],
+      'gap in integer keys' => [
+        [0 => 'News', 5 => 'Events'],
+        "[\n  'News',\n  5 => 'Events',\n]",
+      ],
     ];
+  }
+
+  /**
+   * Tests that the rendered PHP literal evaluates to the same tree.
+   *
+   * @dataProvider dataProviderRenderPhpRoundTrip
+   */
+  #[DataProvider('dataProviderRenderPhpRoundTrip')]
+  public function testRenderPhpRoundTrip(array $tree): void {
+    $php = $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_PHP);
+
+    $this->assertIsString($php);
+    // phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
+    $this->assertSame($tree, eval('return ' . $php . ';'));
+  }
+
+  /**
+   * Data provider for testRenderPhpRoundTrip.
+   */
+  public static function dataProviderRenderPhpRoundTrip(): array {
+    return [
+      'flat' => [['News', 'Events']],
+      'nested string keys' => [['Finance' => ['Budgets', 'Grants'], 'Operations']],
+      'numeric parent between leaves' => [[0 => 'News', 2020 => ['January', 2021 => ['Q1']], 1 => 'Events']],
+      'numeric parent first' => [[2020 => ['January'], 0 => 'News', 1 => 'Events']],
+      'numeric string parent' => [['2020' => ['January'], 0 => 'News']],
+      'negative parent before leaf' => [[-2 => ['January'], 0 => 'News']],
+      'negative parent then implicit leaf' => [[-2 => ['January'], -1 => 'News']],
+      'menu tree' => [['Home' => '/', 'About' => ['path' => '/about', 'children' => ['Team' => '/about/team']]]],
+    ];
+  }
+
+  /**
+   * Tests that the array format returns the tree unchanged.
+   */
+  public function testFormatTreeArray(): void {
+    $tree = [0 => 'News', 2020 => ['January'], 1 => 'Events'];
+
+    $this->assertSame($tree, $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_ARRAY));
   }
 
   /**
@@ -73,8 +128,9 @@ class TreeExportTraitTest extends TestCase {
       ],
     ];
 
-    $yaml = $this->helper->doRenderTree($tree, TreeExportTraitTestHelper::FORMAT_YAML);
+    $yaml = $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_YAML);
 
+    $this->assertIsString($yaml);
     $this->assertSame($tree, Yaml::decode($yaml));
   }
 
@@ -85,7 +141,7 @@ class TreeExportTraitTest extends TestCase {
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('Unsupported export format "xml".');
 
-    $this->helper->doRenderTree(['News'], 'xml');
+    $this->helper->doFormatTree(['News'], 'xml');
   }
 
   /**
@@ -123,18 +179,18 @@ class TreeExportTraitTestHelper {
   use TreeExportTrait;
 
   /**
-   * Exposes renderTree() for testing.
+   * Exposes formatTree() for testing.
    *
    * @param array $tree
    *   Nested tree array.
    * @param string $format
    *   Output format.
    *
-   * @return string
-   *   Rendered tree.
+   * @return array|string
+   *   The tree, or the rendered tree.
    */
-  public function doRenderTree(array $tree, string $format): string {
-    return $this->renderTree($tree, $format);
+  public function doFormatTree(array $tree, string $format): array|string {
+    return $this->formatTree($tree, $format);
   }
 
   /**

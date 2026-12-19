@@ -20,6 +20,7 @@ use Drupal\drupal_helpers\Helpers\Role;
 use Drupal\drupal_helpers\Helpers\Term;
 use Drupal\drupal_helpers\Helpers\User;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -30,10 +31,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 #[RunTestsInSeparateProcesses]
 class HelperFacadeTest extends KernelTestBase {
 
+  use HelperKernelTestTrait;
+
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['drupal_helpers', 'system', 'taxonomy', 'menu_link_content', 'link', 'node', 'user', 'field', 'text', 'redirect', 'path_alias', 'block'];
+  protected static $modules = ['drupal_helpers', 'system', 'taxonomy', 'menu_link_content', 'link', 'node', 'user', 'field', 'text', 'filter', 'redirect', 'path_alias', 'block'];
 
   /**
    * {@inheritdoc}
@@ -83,31 +86,51 @@ class HelperFacadeTest extends KernelTestBase {
   }
 
   /**
-   * Tests that the same sandbox returns the same cloned instance.
+   * Tests that every sandboxed call returns a new clone bound to the sandbox.
    */
   public function testSandboxCloning(): void {
-    $sandbox_a = [];
-    $instance_a1 = Helper::entity($sandbox_a);
-    $instance_a2 = Helper::entity($sandbox_a);
+    $sandbox = [];
+    $first = Helper::entity($sandbox);
+    $second = Helper::entity($sandbox);
 
-    $this->assertSame($instance_a1, $instance_a2);
+    $this->assertNotSame($first, $second);
+    $this->assertNotSame(Helper::entity(), $first);
+    $this->assertSame([], $sandbox);
 
-    $sandbox_b = [];
-    $instance_b = Helper::entity($sandbox_b);
+    $sandbox['marker'] = 'shared';
 
-    $this->assertNotSame($instance_a1, $instance_b);
+    $this->assertSame(['marker' => 'shared'], $this->sandboxOf($first));
+    $this->assertSame(['marker' => 'shared'], $this->sandboxOf($second));
+    $this->assertNull($this->sandboxOf(Helper::entity()));
   }
 
   /**
-   * Tests that passing a sandbox sets the _dh_id key.
+   * Tests that every sandboxed call applies its own batch size.
+   *
+   * @dataProvider dataProviderSandboxBatchSize
    */
-  public function testSandboxSetsId(): void {
+  #[DataProvider('dataProviderSandboxBatchSize')]
+  public function testSandboxBatchSize(string $method): void {
     $sandbox = [];
+    $first = Helper::$method($sandbox, 25);
+    $second = Helper::$method($sandbox, 10);
+    $third = Helper::$method($sandbox);
 
-    Helper::entity($sandbox);
+    $this->assertSame(25, $this->batchSizeOf($first));
+    $this->assertSame(10, $this->batchSizeOf($second));
+    $this->assertSame(50, $this->batchSizeOf($third));
+    $this->assertSame(50, $this->batchSizeOf(Helper::$method()));
+  }
 
-    $this->assertArrayHasKey('_dh_id', $sandbox);
-    $this->assertIsInt($sandbox['_dh_id']);
+  /**
+   * Data provider for testSandboxBatchSize().
+   */
+  public static function dataProviderSandboxBatchSize(): array {
+    return [
+      'entity' => ['entity'],
+      'term' => ['term'],
+      'role' => ['role'],
+    ];
   }
 
   /**
@@ -117,8 +140,33 @@ class HelperFacadeTest extends KernelTestBase {
     $instance_a = Helper::entity();
     $instance_b = Helper::entity();
 
-    // Without sandbox, the container returns the same service instance.
     $this->assertSame($instance_a, $instance_b);
+    $this->assertSame($this->container->get('drupal_helpers.entity'), $instance_a);
+  }
+
+  /**
+   * Tests that batched calls through separate clones share 1 sandbox.
+   */
+  public function testSandboxClonesRunSequentially(): void {
+    $this->createVocabularyFixture();
+    Helper::term()->createTree('tags', ['A', 'B', 'C']);
+    $this->reporter()->reset();
+
+    $processed = [];
+    $results = $this->runBatch(function (array &$sandbox) use (&$processed): array {
+      return [
+        Helper::entity($sandbox, 2)->batch([1, 2, 3], function (int $item) use (&$processed): void {
+          $processed[] = $item;
+        }, 'numbers'),
+        Helper::term($sandbox, 2)->deleteAll('tags'),
+      ];
+    });
+
+    $this->assertSame(['Processed 3 numbers.', 'Processed 3 taxonomy_term entities.'], $results);
+    $this->assertSame(3, $this->batchInvocations);
+    $this->assertSame([1, 2, 3], $processed);
+    $this->assertSame([], Helper::term()->exportTree('tags'));
+    $this->assertSame('Deleted 3, processed 3.', Helper::report());
   }
 
   /**
@@ -146,24 +194,39 @@ class HelperFacadeTest extends KernelTestBase {
   }
 
   /**
-   * Tests that the translation facade fails clearly without the locale module.
+   * Tests that the translation helper fails clearly without the locale module.
    */
   public function testTranslationRequiresLocale(): void {
     $this->expectException(\RuntimeException::class);
-    $this->expectExceptionMessage('Required modules not installed: locale');
+    $this->expectExceptionMessage('Required modules not installed: locale.');
 
     Helper::translation();
   }
 
   /**
-   * Tests that a custom batch_size is set on the cloned instance.
+   * Read the sandbox bound to a helper instance.
+   *
+   * @param object $instance
+   *   The helper instance.
+   *
+   * @return array|null
+   *   The bound sandbox, or NULL when unbound.
    */
-  public function testBatchSize(): void {
-    $sandbox = [];
-    $instance = Helper::entity($sandbox, 25);
+  protected function sandboxOf(object $instance): ?array {
+    return (new \ReflectionProperty($instance, 'sandbox'))->getValue($instance);
+  }
 
-    $reflection = new \ReflectionProperty($instance, 'batchSize');
-    $this->assertEquals(25, $reflection->getValue($instance));
+  /**
+   * Read the batch size of a helper instance.
+   *
+   * @param object $instance
+   *   The helper instance.
+   *
+   * @return int
+   *   The batch size.
+   */
+  protected function batchSizeOf(object $instance): int {
+    return (new \ReflectionProperty($instance, 'batchSize'))->getValue($instance);
   }
 
 }

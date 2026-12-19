@@ -8,9 +8,9 @@ use Drupal\block\BlockInterface;
 use Drupal\block_content\BlockContentInterface;
 use Drupal\block_content\Entity\BlockContentType;
 use Drupal\drupal_helpers\Helpers\Block;
-use Drupal\field\Entity\FieldConfig;
-use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -20,6 +20,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(Block::class)]
 #[RunTestsInSeparateProcesses]
 class BlockHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -44,17 +46,7 @@ class BlockHelperTest extends KernelTestBase {
 
     BlockContentType::create(['id' => 'basic', 'label' => 'Basic block'])->save();
 
-    FieldStorageConfig::create([
-      'field_name' => 'body',
-      'entity_type' => 'block_content',
-      'type' => 'text_long',
-    ])->save();
-    FieldConfig::create([
-      'field_name' => 'body',
-      'entity_type' => 'block_content',
-      'bundle' => 'basic',
-      'label' => 'Body',
-    ])->save();
+    $this->createFieldFixture('block_content', 'basic', 'body', 'text_long', 'Body');
 
     $this->blockHelper = $this->container->get('drupal_helpers.block');
   }
@@ -131,18 +123,43 @@ class BlockHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests placing multiple blocks.
+   * Tests that placing over an existing block replaces it.
+   */
+  public function testPlaceReplacesExisting(): void {
+    $this->blockHelper->place('system_powered_by_block', 'stark', 'content', ['weight' => 1]);
+    $this->reporter()->reset();
+
+    $block = $this->blockHelper->place('system_powered_by_block', 'stark', 'footer', ['weight' => 7], FALSE);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('block');
+    $storage->resetCache();
+    $stored = $storage->loadByProperties(['plugin' => 'system_powered_by_block']);
+    $this->assertCount(1, $stored);
+
+    $this->assertInstanceOf(BlockInterface::class, $block);
+    $reloaded = $storage->load('stark_system_powered_by_block');
+    $this->assertInstanceOf(BlockInterface::class, $reloaded);
+    $this->assertEquals('footer', $reloaded->getRegion());
+    $this->assertEquals(7, $reloaded->getWeight());
+    $this->assertSame([[Reporter::UPDATED, 'Replaced block "stark_system_powered_by_block" with "system_powered_by_block" in "stark:footer".']], $this->reportedMessages());
+  }
+
+  /**
+   * Tests placing multiple blocks counts only the placed ones.
    */
   public function testPlaceMultiple(): void {
+    $this->blockHelper->place('system_powered_by_block', 'stark', 'content');
+
     $count = $this->blockHelper->placeMultiple([
       ['plugin' => 'system_powered_by_block', 'theme' => 'stark', 'region' => 'content'],
       ['plugin' => 'system_powered_by_block', 'theme' => 'stark', 'region' => 'footer', 'options' => ['id' => 'stark_powered_two', 'weight' => 5]],
+      ['plugin' => 'system_powered_by_block', 'theme' => 'stark', 'region' => 'header', 'options' => ['id' => 'stark_powered_three']],
     ]);
 
-    $this->assertEquals(2, $count);
+    $this->assertSame(2, $count);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('block');
-    $this->assertCount(2, $storage->loadMultiple());
+    $this->assertCount(3, $storage->loadMultiple());
   }
 
   /**
@@ -193,15 +210,18 @@ class BlockHelperTest extends KernelTestBase {
    * Tests creating multiple block content entities.
    */
   public function testCreateContentMultiple(): void {
+    $this->blockHelper->createContent('basic', ['info' => 'Two', 'body' => 'Existing']);
+
     $count = $this->blockHelper->createContentMultiple([
       ['type' => 'basic', 'info' => 'One', 'body' => 'First'],
       ['type' => 'basic', 'info' => 'Two', 'body' => 'Second'],
+      ['type' => 'basic', 'info' => 'Three', 'body' => 'Third'],
     ]);
 
-    $this->assertEquals(2, $count);
+    $this->assertSame(2, $count);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('block_content');
-    $this->assertCount(2, $storage->loadMultiple());
+    $this->assertCount(3, $storage->loadMultiple());
   }
 
   /**

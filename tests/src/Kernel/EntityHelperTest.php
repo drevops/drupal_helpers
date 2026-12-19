@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Entity;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
+use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Entity helper service.
@@ -18,6 +22,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Entity::class)]
 #[RunTestsInSeparateProcesses]
 class EntityHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -113,7 +119,7 @@ class EntityHelperTest extends KernelTestBase {
       ['title' => 'Three'],
     ]);
 
-    $this->assertStringContainsString('Processed 3', $result);
+    $this->assertSame('Processed 3 node entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $this->assertCount(3, $storage->loadByProperties(['type' => 'article']));
@@ -143,17 +149,10 @@ class EntityHelperTest extends KernelTestBase {
       $rows[] = ['title' => 'Node ' . $i];
     }
 
-    $sandbox = [];
-    $helper = clone $this->entityHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::entity($sandbox, 50)->createMultiple('node', 'article', $rows));
 
-    do {
-      $result = $helper->createMultiple('node', 'article', $rows);
-    } while ($result === NULL);
-
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 125 node entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();
@@ -170,7 +169,7 @@ class EntityHelperTest extends KernelTestBase {
     Node::create(['type' => 'page', 'title' => 'P', 'status' => 1])->save();
 
     $result = $this->entityHelper->update('node', ['type' => 'article'], ['status' => 0]);
-    $this->assertStringContainsString('Processed 3', $result);
+    $this->assertSame('Processed 3 node entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();
@@ -194,7 +193,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->update('node', ['title' => 'Nonexistent'], ['status' => 0]);
 
-    $this->assertStringContainsString('No node entities to process', $result);
+    $this->assertSame('No node entities to process.', $result);
   }
 
   /**
@@ -205,17 +204,10 @@ class EntityHelperTest extends KernelTestBase {
       Node::create(['type' => 'article', 'title' => 'A' . $i, 'status' => 1])->save();
     }
 
-    $sandbox = [];
-    $helper = clone $this->entityHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::entity($sandbox, 50)->update('node', ['type' => 'article'], ['status' => 0]));
 
-    do {
-      $result = $helper->update('node', ['type' => 'article'], ['status' => 0]);
-    } while ($result === NULL);
-
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 125 node entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();
@@ -238,7 +230,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->deleteAll('node', 'article');
 
-    $this->assertStringContainsString('Processed 5', $result);
+    $this->assertSame('Processed 5 node entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $remaining = $storage->loadMultiple();
@@ -276,25 +268,16 @@ class EntityHelperTest extends KernelTestBase {
       Node::create(['type' => 'article', 'title' => 'Article ' . $i])->save();
     }
 
-    $sandbox = [];
-    $this->entityHelper->setSandbox($sandbox);
-    $this->entityHelper->setBatchSize(50);
+    $progress = [];
+    $result = $this->runBatch(function (array &$sandbox) use (&$progress): ?string {
+      $result = Helper::entity($sandbox, 50)->deleteAll('node', 'article');
+      $progress[] = $sandbox['#finished'];
 
-    // First batch: processes 50 items.
-    $result = $this->entityHelper->deleteAll('node', 'article');
-    $this->assertNull($result);
-    $this->assertLessThan(1, $sandbox['#finished']);
+      return $result;
+    });
 
-    // Second batch: processes next 50 items.
-    $result = $this->entityHelper->deleteAll('node', 'article');
-    $this->assertNull($result);
-    $this->assertLessThan(1, $sandbox['#finished']);
-
-    // Third batch: processes remaining 20 items.
-    $result = $this->entityHelper->deleteAll('node', 'article');
-    $this->assertNotNull($result);
-    $this->assertGreaterThanOrEqual(1, $sandbox['#finished']);
-    $this->assertStringContainsString('Processed 120', $result);
+    $this->assertSame('Processed 120 node entities.', $result);
+    $this->assertSame([50 / 120, 100 / 120, 1.0], $progress);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $remaining = $storage->loadMultiple();
@@ -307,7 +290,27 @@ class EntityHelperTest extends KernelTestBase {
   public function testDeleteAllEmpty(): void {
     $result = $this->entityHelper->deleteAll('node', 'article');
 
-    $this->assertStringContainsString('No node entities to process', $result);
+    $this->assertSame('No node entities to process.', $result);
+  }
+
+  /**
+   * Tests that deleting all users keeps the anonymous and administrator users.
+   */
+  public function testDeleteAllUsersKeepsReservedAccounts(): void {
+    $this->installSchema('user', ['users_data']);
+
+    foreach ([0 => '', 1 => 'admin', 2 => 'editor', 3 => 'author'] as $uid => $name) {
+      User::create(['uid' => $uid, 'name' => $name, 'status' => $uid > 0 ? 1 : 0])->save();
+    }
+
+    $result = $this->entityHelper->deleteAll('user');
+
+    $this->assertSame('Processed 2 user entities.', $result);
+    $this->assertSame(2, $this->reporter()->count(Reporter::DELETED));
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache();
+    $this->assertSame([0, 1], array_map(intval(...), array_keys($storage->loadMultiple())));
   }
 
   /**
@@ -331,7 +334,7 @@ class EntityHelperTest extends KernelTestBase {
       $processed[] = $node->id();
     });
 
-    $this->assertStringContainsString('Processed 2 node entities', $result);
+    $this->assertSame('Processed 2 node entities.', $result);
     $this->assertEqualsCanonicalizing($sticky_ids, $processed);
   }
 
@@ -343,22 +346,27 @@ class EntityHelperTest extends KernelTestBase {
       Node::create(['type' => 'article', 'title' => 'Article ' . $i])->save();
     }
 
-    $sandbox = [];
-    $this->entityHelper->setSandbox($sandbox);
-
-    $query = \Drupal::entityQuery('node')->condition('type', 'article');
-
     $processed = [];
-    $result = $this->entityHelper->batchQuery($query, function ($node) use (&$processed): void {
-      if (in_array($node->getTitle(), ['Article 1', 'Article 3'], TRUE)) {
-        throw new \RuntimeException('cannot process ' . $node->getTitle());
-      }
-      $processed[] = $node->getTitle();
-    }, TRUE);
+    $errors = [];
+    $result = $this->runBatch(function (array &$sandbox) use (&$processed, &$errors): ?string {
+      $query = \Drupal::entityQuery('node')->condition('type', 'article')->sort('nid');
+      $result = Helper::entity($sandbox, 3)->batchQuery($query, function ($node) use (&$processed): void {
+        if (in_array($node->getTitle(), ['Article 1', 'Article 3'], TRUE)) {
+          throw new \RuntimeException('cannot process ' . $node->getTitle());
+        }
+        $processed[] = $node->getTitle();
+      }, TRUE);
+      $errors = $sandbox['_drupal_helpers_batches'][0]['errors'];
 
-    $this->assertStringContainsString('Processed 4 node entities, 2 failed', $result);
-    $this->assertCount(2, $processed);
-    $this->assertCount(2, $sandbox['errors']);
+      return $result;
+    });
+
+    $this->assertSame('Processed 4 node entities, 2 failed.', $result);
+    $this->assertSame(2, $this->batchInvocations);
+    $this->assertSame(['Article 0', 'Article 2'], $processed);
+    $this->assertSame([2, 4], array_map(intval(...), array_column($errors, 'item')));
+    $this->assertSame(['cannot process Article 1', 'cannot process Article 3'], array_column($errors, 'message'));
+    $this->assertSame(['2 failed - 2: cannot process Article 1; 4: cannot process Article 3'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -381,7 +389,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $result = $this->entityHelper->batchSetField($query, 'status', 0);
 
-    $this->assertStringContainsString('Processed 3 node entities', $result);
+    $this->assertSame('Processed 3 node entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();

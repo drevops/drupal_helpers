@@ -5,16 +5,11 @@ declare(strict_types=1);
 namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Entity\EntityInterface;
-use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Block;
 use Drupal\drupal_helpers\Report\Reporter;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,24 +18,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Block::class)]
 class BlockHelperTest extends TestCase {
 
-  /**
-   * The entity type manager mock.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $entityTypeManager;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
+  use HelperUnitTestTrait;
 
   /**
    * The block helper under test.
@@ -53,15 +31,9 @@ class BlockHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
+    $this->setUpHelperMocks();
     $this->blockHelper = new Block($this->entityTypeManager, $this->reporter);
-
-    $translation = $this->createMock(TranslationInterface::class);
-    $translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
-    $this->blockHelper->setStringTranslation($translation);
+    $this->blockHelper->setStringTranslation($this->translation);
   }
 
   /**
@@ -79,14 +51,13 @@ class BlockHelperTest extends TestCase {
     $entity->expects($this->once())->method('save');
 
     $captured = NULL;
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage('block');
     $storage->method('load')->willReturn(NULL);
     $storage->method('create')->willReturnCallback(function (array $values) use (&$captured, $entity): EntityInterface {
       $captured = $values;
+
       return $entity;
     });
-
-    $this->entityTypeManager->method('getStorage')->with('block')->willReturn($storage);
 
     $result = $this->blockHelper->place('system_powered_by_block', 'olivero', 'footer_top');
 
@@ -98,6 +69,7 @@ class BlockHelperTest extends TestCase {
     $this->assertEquals(0, $captured['weight']);
     $this->assertEquals([], $captured['settings']);
     $this->assertEquals([], $captured['visibility']);
+    $this->assertSame([[Reporter::CREATED, 'Placed block "system_powered_by_block" as "olivero_system_powered_by_block" in "olivero:footer_top".']], $this->reportedMessages());
   }
 
   /**
@@ -107,14 +79,13 @@ class BlockHelperTest extends TestCase {
     $entity = $this->createMock(EntityInterface::class);
 
     $captured = NULL;
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('load')->willReturn(NULL);
     $storage->method('create')->willReturnCallback(function (array $values) use (&$captured, $entity): EntityInterface {
       $captured = $values;
+
       return $entity;
     });
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $this->blockHelper->place('system_menu_block:main', 'olivero', 'primary_menu');
 
@@ -128,14 +99,13 @@ class BlockHelperTest extends TestCase {
     $entity = $this->createMock(EntityInterface::class);
 
     $captured = NULL;
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('load')->willReturn(NULL);
     $storage->method('create')->willReturnCallback(function (array $values) use (&$captured, $entity): EntityInterface {
       $captured = $values;
+
       return $entity;
     });
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $visibility = ['request_path' => ['id' => 'request_path', 'pages' => '/admin/*', 'negate' => TRUE]];
     $this->blockHelper->place('system_powered_by_block', 'olivero', 'header', [
@@ -156,36 +126,107 @@ class BlockHelperTest extends TestCase {
    */
   public function testPlaceSkipExisting(): void {
     $existing = $this->createMock(EntityInterface::class);
+    $existing->expects($this->never())->method('delete');
 
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('load')->willReturn($existing);
     $storage->expects($this->never())->method('create');
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $result = $this->blockHelper->place('system_powered_by_block', 'olivero', 'footer_top');
 
     $this->assertSame($existing, $result);
+    $this->assertSame([[Reporter::SKIPPED, 'Block "olivero_system_powered_by_block" already exists - skipped.']], $this->reportedMessages());
   }
 
   /**
-   * Tests placing multiple blocks.
+   * Tests that placing over an existing block replaces it.
+   */
+  public function testPlaceReplacesExisting(): void {
+    $calls = [];
+
+    $existing = $this->createMock(EntityInterface::class);
+    $existing->expects($this->once())->method('delete')->willReturnCallback(function () use (&$calls): void {
+      $calls[] = 'delete';
+    });
+
+    $entity = $this->createMock(EntityInterface::class);
+    $entity->expects($this->once())->method('save')->willReturnCallback(function () use (&$calls): int {
+      $calls[] = 'save';
+
+      return 1;
+    });
+
+    $storage = $this->mockStorage('block');
+    $storage->method('load')->willReturn($existing);
+    $storage->expects($this->once())->method('create')->willReturn($entity);
+
+    $result = $this->blockHelper->place('system_powered_by_block', 'olivero', 'footer_top', [], FALSE);
+
+    $this->assertSame($entity, $result);
+    $this->assertSame(['delete', 'save'], $calls);
+    $this->assertSame([[Reporter::UPDATED, 'Replaced block "olivero_system_powered_by_block" with "system_powered_by_block" in "olivero:footer_top".']], $this->reportedMessages());
+    $this->assertSame(0, $this->reporter->count(Reporter::CREATED));
+  }
+
+  /**
+   * Tests that a failed replacement restores the existing block.
+   */
+  public function testPlaceReplaceFailureRestoresExisting(): void {
+    $original = ['id' => 'olivero_system_powered_by_block', 'plugin' => 'system_powered_by_block', 'region' => 'content'];
+
+    $existing = $this->createMock(EntityInterface::class);
+    $existing->method('toArray')->willReturn($original);
+    $existing->expects($this->once())->method('delete');
+
+    $replacement = $this->createMock(EntityInterface::class);
+    $replacement->method('save')->willThrowException(new \RuntimeException('save failed'));
+
+    $restored = $this->createMock(EntityInterface::class);
+    $restored->expects($this->once())->method('save');
+
+    $created = [];
+    $storage = $this->mockStorage('block');
+    $storage->method('load')->willReturn($existing);
+    $storage->method('create')->willReturnCallback(function (array $values) use (&$created, $replacement, $restored): EntityInterface {
+      $created[] = $values;
+
+      return count($created) === 1 ? $replacement : $restored;
+    });
+
+    $message = NULL;
+
+    try {
+      $this->blockHelper->place('system_powered_by_block', 'olivero', 'footer_top', [], FALSE);
+    }
+    catch (\RuntimeException $exception) {
+      $message = $exception->getMessage();
+    }
+
+    $this->assertSame('save failed', $message);
+    $this->assertCount(2, $created);
+    $this->assertSame($original, $created[1]);
+    $this->assertSame([], $this->reportedMessages());
+  }
+
+  /**
+   * Tests placing multiple blocks counts only the placed ones.
    */
   public function testPlaceMultiple(): void {
+    $existing = $this->createMock(EntityInterface::class);
     $entity = $this->createMock(EntityInterface::class);
 
-    $storage = $this->createMock(EntityStorageInterface::class);
-    $storage->method('load')->willReturn(NULL);
-    $storage->method('create')->willReturn($entity);
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
+    $storage = $this->mockStorage();
+    $storage->method('load')->willReturnCallback(fn(string $id): ?EntityInterface => $id === 'olivero_system_branding_block' ? $existing : NULL);
+    $storage->expects($this->exactly(2))->method('create')->willReturn($entity);
 
     $count = $this->blockHelper->placeMultiple([
       ['plugin' => 'system_powered_by_block', 'theme' => 'olivero', 'region' => 'content'],
       ['plugin' => 'system_branding_block', 'theme' => 'olivero', 'region' => 'header', 'options' => ['weight' => -10]],
+      ['plugin' => 'system_main_block', 'theme' => 'olivero', 'region' => 'content'],
     ]);
 
-    $this->assertEquals(2, $count);
+    $this->assertSame(2, $count);
+    $this->assertSame(1, $this->reporter->count(Reporter::SKIPPED));
   }
 
   /**
@@ -195,10 +236,8 @@ class BlockHelperTest extends TestCase {
     $block = $this->createMock(EntityInterface::class);
     $block->expects($this->once())->method('delete');
 
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('load')->willReturn($block);
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $this->assertTrue($this->blockHelper->remove('olivero_system_powered_by_block'));
   }
@@ -207,10 +246,8 @@ class BlockHelperTest extends TestCase {
    * Tests removing a missing block returns FALSE.
    */
   public function testRemoveNotFound(): void {
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('load')->willReturn(NULL);
-
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $this->assertFalse($this->blockHelper->remove('missing'));
   }
@@ -223,15 +260,15 @@ class BlockHelperTest extends TestCase {
     $entity->expects($this->once())->method('save');
 
     $captured = NULL;
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage('block_content');
     $storage->method('loadByProperties')->willReturn([]);
     $storage->method('create')->willReturnCallback(function (array $values) use (&$captured, $entity): EntityInterface {
       $captured = $values;
+
       return $entity;
     });
 
     $this->entityTypeManager->method('getDefinition')->with('block_content', FALSE)->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->with('block_content')->willReturn($storage);
 
     $result = $this->blockHelper->createContent('basic', ['info' => 'Footer contact', 'body' => 'Call us on 1234']);
 
@@ -247,12 +284,11 @@ class BlockHelperTest extends TestCase {
   public function testCreateContentSkipExisting(): void {
     $existing = $this->createMock(EntityInterface::class);
 
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('loadByProperties')->willReturn([$existing]);
     $storage->expects($this->never())->method('create');
 
     $this->entityTypeManager->method('getDefinition')->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $result = $this->blockHelper->createContent('basic', ['info' => 'Footer contact']);
 
@@ -266,12 +302,11 @@ class BlockHelperTest extends TestCase {
     $entity = $this->createMock(EntityInterface::class);
     $entity->expects($this->once())->method('save');
 
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->expects($this->never())->method('loadByProperties');
     $storage->method('create')->willReturn($entity);
 
     $this->entityTypeManager->method('getDefinition')->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $result = $this->blockHelper->createContent('basic', ['body' => 'No info here']);
 
@@ -291,24 +326,26 @@ class BlockHelperTest extends TestCase {
   }
 
   /**
-   * Tests creating multiple block content entities.
+   * Tests creating multiple block content entities counts only created ones.
    */
   public function testCreateContentMultiple(): void {
+    $existing = $this->createMock(EntityInterface::class);
     $entity = $this->createMock(EntityInterface::class);
 
-    $storage = $this->createMock(EntityStorageInterface::class);
-    $storage->method('loadByProperties')->willReturn([]);
-    $storage->method('create')->willReturn($entity);
+    $storage = $this->mockStorage();
+    $storage->method('loadByProperties')->willReturnCallback(fn(array $properties): array => $properties['info'] === 'Two' ? [$existing] : []);
+    $storage->expects($this->exactly(2))->method('create')->willReturn($entity);
 
     $this->entityTypeManager->method('getDefinition')->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $count = $this->blockHelper->createContentMultiple([
       ['type' => 'basic', 'info' => 'One', 'body' => 'First'],
       ['type' => 'basic', 'info' => 'Two', 'body' => 'Second'],
+      ['type' => 'basic', 'info' => 'Three', 'body' => 'Third'],
     ]);
 
-    $this->assertEquals(2, $count);
+    $this->assertSame(2, $count);
+    $this->assertSame(1, $this->reporter->count(Reporter::SKIPPED));
   }
 
   /**
@@ -318,12 +355,11 @@ class BlockHelperTest extends TestCase {
     $block1 = $this->createMock(EntityInterface::class);
     $block2 = $this->createMock(EntityInterface::class);
 
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('loadByProperties')->willReturn([$block1, $block2]);
     $storage->expects($this->once())->method('delete')->with([$block1, $block2]);
 
     $this->entityTypeManager->method('getDefinition')->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $this->assertEquals(2, $this->blockHelper->deleteContent('Footer contact', 'basic'));
   }
@@ -332,12 +368,11 @@ class BlockHelperTest extends TestCase {
    * Tests deleting block content when nothing matches.
    */
   public function testDeleteContentNone(): void {
-    $storage = $this->createMock(EntityStorageInterface::class);
+    $storage = $this->mockStorage();
     $storage->method('loadByProperties')->willReturn([]);
     $storage->expects($this->never())->method('delete');
 
     $this->entityTypeManager->method('getDefinition')->willReturn($this->createMock(EntityTypeInterface::class));
-    $this->entityTypeManager->method('getStorage')->willReturn($storage);
 
     $this->assertEquals(0, $this->blockHelper->deleteContent('Nonexistent'));
   }

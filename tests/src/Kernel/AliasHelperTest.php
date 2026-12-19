@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Drupal\Core\Language\LanguageInterface;
+use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Alias;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\path_alias\PathAliasInterface;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Alias helper service.
@@ -17,6 +20,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Alias::class)]
 #[RunTestsInSeparateProcesses]
 class AliasHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -39,6 +44,15 @@ class AliasHelperTest extends KernelTestBase {
     $this->installConfig(['system']);
 
     $this->aliasHelper = $this->container->get('drupal_helpers.alias');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function tearDown(): void {
+    $this->removeTempFiles();
+
+    parent::tearDown();
   }
 
   /**
@@ -117,13 +131,15 @@ class AliasHelperTest extends KernelTestBase {
    * Tests creating multiple aliases.
    */
   public function testCreateMultiple(): void {
+    $this->aliasHelper->create('/node/2', '/contact');
+
     $count = $this->aliasHelper->createMultiple([
       ['path' => '/node/1', 'alias' => '/about-us'],
       ['path' => '/node/2', 'alias' => '/contact'],
       ['path' => '/node/3', 'alias' => '/a-propos', 'langcode' => 'fr'],
     ]);
 
-    $this->assertEquals(3, $count);
+    $this->assertSame(2, $count);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     $this->assertCount(3, $storage->loadMultiple());
@@ -224,7 +240,7 @@ class AliasHelperTest extends KernelTestBase {
     $this->aliasHelper->create('/node/3', '/three');
 
     $result = $this->aliasHelper->deleteAll();
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 3 path_alias entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     /** @phpstan-ignore method.impossibleType */
@@ -242,17 +258,10 @@ class AliasHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     $this->assertCount(125, $storage->loadMultiple());
 
-    $sandbox = [];
-    $helper = clone $this->aliasHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::alias($sandbox, 50)->deleteAll());
 
-    do {
-      $result = $helper->deleteAll();
-    } while ($result === NULL);
-
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 125 path_alias entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
     /** @phpstan-ignore method.impossibleType */
@@ -271,15 +280,14 @@ class AliasHelperTest extends KernelTestBase {
     ]);
 
     $result = $this->aliasHelper->importFromCsv($csv_path);
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 3 aliases.', $result);
+    $this->assertSame(3, $this->reporter()->count(Reporter::CREATED));
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     $this->assertCount(3, $storage->loadMultiple());
 
     $french = $this->aliasHelper->findByAlias('/a-propos', 'fr');
     $this->assertInstanceOf(PathAliasInterface::class, $french);
-
-    unlink($csv_path);
   }
 
   /**
@@ -292,22 +300,23 @@ class AliasHelperTest extends KernelTestBase {
     }
     $csv_path = $this->writeCsv($rows);
 
-    $sandbox = [];
-    $helper = clone $this->aliasHelper;
-    $helper->setSandbox($sandbox);
-    $helper->setBatchSize(50);
+    // The file is removed once the first invocation has read it, so a later
+    // invocation that read it again would throw.
+    $result = $this->runBatch(function (array &$sandbox) use ($csv_path): ?string {
+      $result = Helper::alias($sandbox, 50)->importFromCsv($csv_path);
 
-    do {
-      $result = $helper->importFromCsv($csv_path);
-    } while ($result === NULL);
+      if (file_exists($csv_path)) {
+        unlink($csv_path);
+      }
 
-    /** @phpstan-ignore method.alreadyNarrowedType */
-    $this->assertNotNull($result);
+      return $result;
+    });
+
+    $this->assertSame('Processed 125 aliases.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('path_alias');
     $this->assertCount(125, $storage->loadMultiple());
-
-    unlink($csv_path);
   }
 
   /**
@@ -346,31 +355,6 @@ class AliasHelperTest extends KernelTestBase {
     $this->assertEquals(1, $count);
     $this->assertNull($this->aliasHelper->findByPath('/node/1', 'fr'));
     $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/1', 'en'));
-  }
-
-  /**
-   * Write rows to a temporary CSV file and return its path.
-   *
-   * @param array<int, array<int, string>> $rows
-   *   CSV rows.
-   *
-   * @return string
-   *   Path to the written CSV file.
-   */
-  protected function writeCsv(array $rows): string {
-    $directory = $this->container->get('file_system')->getTempDirectory();
-    $csv_path = $directory . '/dh_alias_' . uniqid() . '.csv';
-
-    $handle = fopen($csv_path, 'w');
-    $this->assertIsResource($handle);
-
-    foreach ($rows as $row) {
-      fputcsv($handle, fields: $row, escape: '\\');
-    }
-
-    fclose($handle);
-
-    return $csv_path;
   }
 
 }

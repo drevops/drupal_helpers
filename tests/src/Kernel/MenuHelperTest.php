@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Helpers\Menu;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\menu_link_content\MenuLinkContentInterface;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Menu helper service.
@@ -15,6 +19,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Menu::class)]
 #[RunTestsInSeparateProcesses]
 class MenuHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -251,8 +257,7 @@ class MenuHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertCount(2, $storage->loadByProperties(['menu_name' => 'main']));
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+    $this->assertSame(['Refused to delete every link in "main" from an empty sync tree; use deleteTree() to clear it intentionally.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -413,10 +418,98 @@ class MenuHelperTest extends KernelTestBase {
     $storage->create(['menu_name' => 'main', 'title' => 'Docs', 'link' => ['uri' => 'internal:/a'], 'weight' => 0])->save();
     $storage->create(['menu_name' => 'main', 'title' => 'Docs', 'link' => ['uri' => 'internal:/b'], 'weight' => 1])->save();
 
-    $this->menuHelper->exportTree('main');
+    $this->assertSame(['Docs' => '/b'], $this->menuHelper->exportTree('main'));
+    $this->assertSame(['Menu links share the title "Docs" at the same level; the exported tree can only keep one.'], $this->messengerMessages('warning'));
+  }
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+  /**
+   * Tests that extra 'weight' and 'expanded' values replace computed ones.
+   */
+  public function testCreateTreeExtraFieldsOverrideComputed(): void {
+    $this->menuHelper->createTree('main', [
+      'Home' => '/',
+      'About' => ['path' => '/about', 'weight' => 15, 'expanded' => TRUE],
+    ]);
+
+    $about = $this->findLink('About');
+    $this->assertSame(15, (int) $about->getWeight());
+    $this->assertTrue($about->isExpanded());
+    $this->assertSame(0, (int) $this->findLink('Home')->getWeight());
+
+    $this->menuHelper->createTree('main', [
+      'About' => [
+        'path' => '/about',
+        'weight' => 20,
+        'expanded' => FALSE,
+        'children' => ['Team' => '/about/team'],
+      ],
+    ], Menu::MODE_UPDATE);
+
+    $about = $this->findLink('About');
+    $this->assertSame(20, (int) $about->getWeight());
+    $this->assertFalse($about->isExpanded());
+  }
+
+  /**
+   * Tests that a structural extra field throws before anything is saved.
+   *
+   * @dataProvider dataProviderCreateTreeStructuralFieldThrows
+   */
+  #[DataProvider('dataProviderCreateTreeStructuralFieldThrows')]
+  public function testCreateTreeStructuralFieldThrows(array $extra, string $expected_fields): void {
+    try {
+      $this->menuHelper->createTree('main', ['About' => ['path' => '/about'] + $extra]);
+      $this->fail('An exception was expected.');
+    }
+    catch (\InvalidArgumentException $exception) {
+      $this->assertSame(sprintf('Menu link "About" sets %s; the tree key, "path" and nesting define these fields.', $expected_fields), $exception->getMessage());
+    }
+
+    $this->assertSame([], $this->menuHelper->exportTree('main'));
+  }
+
+  /**
+   * Data provider for testCreateTreeStructuralFieldThrows().
+   *
+   * @return array<string, array{array<string, mixed>, string}>
+   *   Extra fields and the fields named in the exception message.
+   */
+  public static function dataProviderCreateTreeStructuralFieldThrows(): array {
+    return [
+      'title' => [['title' => 'Other'], '"title"'],
+      'link' => [['link' => ['uri' => 'internal:/other']], '"link"'],
+      'menu_name' => [['menu_name' => 'footer'], '"menu_name"'],
+      'parent' => [['parent' => 'menu_link_content:abc'], '"parent"'],
+      'several' => [['parent' => 'menu_link_content:abc', 'title' => 'Other'], '"title", "parent"'],
+    ];
+  }
+
+  /**
+   * Tests that a structural extra field throws for an existing link too.
+   */
+  public function testCreateTreeStructuralFieldThrowsForExistingLink(): void {
+    $this->menuHelper->createTree('main', ['About' => '/about']);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Menu link "About" sets "menu_name"; the tree key, "path" and nesting define these fields.');
+
+    $this->menuHelper->createTree('main', ['About' => ['path' => '/about', 'menu_name' => 'footer']], Menu::MODE_UPDATE);
+  }
+
+  /**
+   * Tests exporting a link without a link value yields an empty path.
+   */
+  public function testExportTreeEmptyLink(): void {
+    $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
+    $storage->create(['menu_name' => 'main', 'title' => 'Placeholder', 'link' => ['uri' => 'internal:/placeholder'], 'weight' => 0])->save();
+    $storage->create(['menu_name' => 'main', 'title' => 'About', 'link' => ['uri' => 'internal:/about'], 'weight' => 1])->save();
+
+    // Saving a menu link requires a link value, so the stored value is
+    // cleared directly.
+    $this->container->get('database')->update('menu_link_content_data')->fields(['link__uri' => NULL, 'link__title' => NULL, 'link__options' => NULL])->condition('title', 'Placeholder')->execute();
+    $storage->resetCache();
+
+    $this->assertSame(['Placeholder' => '', 'About' => '/about'], $this->menuHelper->exportTree('main'));
   }
 
   /**
@@ -431,7 +524,7 @@ class MenuHelperTest extends KernelTestBase {
 
     $result = $this->menuHelper->deleteTree('main');
 
-    $this->assertNotNull($result);
+    $this->assertSame('Processed 3 menu_link_content entities.', $result);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $remaining = $storage->loadByProperties(['menu_name' => 'main']);
@@ -451,16 +544,13 @@ class MenuHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertCount(125, $storage->loadByProperties(['menu_name' => 'main']));
 
-    $sandbox = [];
-    $this->menuHelper->setSandbox($sandbox);
+    $result = $this->runBatch(fn(array &$sandbox): ?string => Helper::menu($sandbox)->deleteTree('main'));
 
-    do {
-      $result = $this->menuHelper->deleteTree('main');
-    } while ($result === NULL);
+    $this->assertSame('Processed 125 menu_link_content entities.', $result);
+    $this->assertSame(3, $this->batchInvocations);
 
-    $remaining = $storage->loadByProperties(['menu_name' => 'main']);
-    /** @phpstan-ignore method.impossibleType */
-    $this->assertEmpty($remaining);
+    $storage->resetCache();
+    $this->assertEmpty($storage->loadByProperties(['menu_name' => 'main']));
   }
 
   /**
@@ -515,9 +605,26 @@ class MenuHelperTest extends KernelTestBase {
     ]);
 
     $this->assertNull($result);
+    $this->assertSame(['Menu link not found in "main" - skipped update.'], $this->messengerMessages('warning'));
+  }
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
+  /**
+   * Load a menu link in the main menu by title.
+   *
+   * @param string $title
+   *   The link title.
+   *
+   * @return \Drupal\menu_link_content\MenuLinkContentInterface
+   *   The menu link.
+   */
+  protected function findLink(string $title): MenuLinkContentInterface {
+    $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
+    $storage->resetCache();
+    $links = $storage->loadByProperties(['menu_name' => 'main', 'title' => $title]);
+    $link = reset($links);
+    $this->assertInstanceOf(MenuLinkContentInterface::class, $link);
+
+    return $link;
   }
 
 }

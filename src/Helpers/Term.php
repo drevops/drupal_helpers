@@ -214,11 +214,28 @@ class Term extends HelperBase {
     }
 
     $storage = $this->entityTypeManager->getStorage('taxonomy_term');
+    /** @var \Drupal\taxonomy\TermInterface[] $terms */
+    $terms = $storage->loadByProperties(['vid' => $vocabulary]);
 
-    foreach ($storage->loadByProperties(['vid' => $vocabulary]) as $tid => $term) {
+    $parents = [];
+    foreach ($terms as $tid => $term) {
+      $parents[$tid] = $this->termParentId($term);
+    }
+
+    // Deleting a term also deletes its orphaned children, so children are
+    // deleted before their parents to delete and report each term once.
+    $depths = [];
+    foreach (array_keys($terms) as $tid) {
+      $depths[$tid] = $this->termDepth($tid, $parents);
+    }
+    arsort($depths);
+
+    foreach (array_keys($depths) as $tid) {
       if (isset($kept[$tid])) {
         continue;
       }
+
+      $term = $terms[$tid];
 
       $this->reporter->deleted($this->t('Deleted term "@name" (tid: @tid) from "@vocabulary".', [
         '@name' => $term->getName(),
@@ -227,6 +244,30 @@ class Term extends HelperBase {
       ]));
       $term->delete();
     }
+  }
+
+  /**
+   * Count the ancestors of a term.
+   *
+   * @param int|string $tid
+   *   The term ID.
+   * @param array<int|string, int> $parents
+   *   Parent term ID of every term in the vocabulary, keyed by term ID.
+   *
+   * @return int
+   *   Number of ancestors; 0 for a root term.
+   */
+  protected function termDepth(int|string $tid, array $parents): int {
+    $depth = 0;
+    $seen = [$tid => TRUE];
+
+    while (($parent = $parents[$tid] ?? 0) !== 0 && !isset($seen[$parent])) {
+      $seen[$parent] = TRUE;
+      $tid = $parent;
+      $depth++;
+    }
+
+    return $depth;
   }
 
   /**
@@ -268,7 +309,7 @@ class Term extends HelperBase {
 
     $tree = $this->buildTermTree($children_by_parent, 0);
 
-    return $format === self::FORMAT_ARRAY ? $tree : $this->renderTree($tree, $format);
+    return $this->formatTree($tree, $format);
   }
 
   /**
@@ -285,25 +326,44 @@ class Term extends HelperBase {
    *   values, matching the structure accepted by createTree().
    */
   protected function buildTermTree(array $children_by_parent, int $parent_tid): array {
-    $tree = [];
+    $entries = [];
+    $parent_names = [];
 
     foreach ($children_by_parent[$parent_tid] ?? [] as $term) {
       $name = $term->getName();
       $children = $this->buildTermTree($children_by_parent, (int) $term->id());
+      $entries[] = [$name, $children];
 
-      if ($children === []) {
-        $tree[] = $name;
+      if ($children !== []) {
+        $parent_names[$name] = TRUE;
+      }
+    }
+
+    $tree = [];
+    $seen_parents = [];
+    $next_index = 0;
+
+    foreach ($entries as [$name, $children]) {
+      if ($children !== []) {
+        if (isset($seen_parents[$name])) {
+          $this->reporter->skipped($this->t('Parent terms share the name "@name" at the same level; the exported tree can only keep one.', [
+            '@name' => $name,
+          ]), severity: Reporter::SEVERITY_WARNING);
+        }
+
+        $seen_parents[$name] = TRUE;
+        $tree[$name] = $children;
 
         continue;
       }
 
-      if (isset($tree[$name])) {
-        $this->reporter->skipped($this->t('Parent terms share the name "@name" at the same level; the exported tree can only keep one.', [
-          '@name' => $name,
-        ]), severity: Reporter::SEVERITY_WARNING);
+      // PHP stores a numeric parent name such as "2020" as an integer key, so
+      // leaf keys skip the parent names to avoid overwriting them.
+      while (isset($parent_names[$next_index])) {
+        $next_index++;
       }
 
-      $tree[$name] = $children;
+      $tree[$next_index++] = $name;
     }
 
     return $tree;

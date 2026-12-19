@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Drupal\drupal_helpers\Helpers\Config;
+use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Kernel tests for the Config helper service.
@@ -15,6 +18,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(Config::class)]
 #[RunTestsInSeparateProcesses]
 class ConfigHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -50,7 +55,7 @@ class ConfigHelperTest extends KernelTestBase {
 
     $value = $this->config('system.site')->get('name');
     $this->assertEquals('Test Site', $value);
-    $this->assertStringContainsString('Set', $result);
+    $this->assertSame('Set "name" in "system.site".', $result);
   }
 
   /**
@@ -81,9 +86,7 @@ class ConfigHelperTest extends KernelTestBase {
   public function testDeleteNonExistent(): void {
     $this->configHelper->delete('drupal_helpers.nonexistent');
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($messages);
-    $this->assertStringContainsString('drupal_helpers.nonexistent', (string) reset($messages));
+    $this->assertSame(['Config "drupal_helpers.nonexistent" does not exist - skipped.'], $this->messengerMessages('warning'));
   }
 
   /**
@@ -105,9 +108,9 @@ class ConfigHelperTest extends KernelTestBase {
   public function testImportMissingFile(): void {
     $this->configHelper->import('drupal_helpers', 'drupal_helpers.does_not_exist');
 
-    $messages = $this->container->get('messenger')->messagesByType('error');
-    $this->assertNotEmpty($messages);
-    $this->assertStringContainsString('not found', (string) reset($messages));
+    $path = $this->container->get('extension.list.module')->getPath('drupal_helpers') . '/config/install/drupal_helpers.does_not_exist.yml';
+    $this->assertSame([sprintf('Config file "%s" not found.', $path)], $this->messengerMessages('error'));
+    $this->assertSame(1, $this->reporter()->count(Reporter::FAILED));
   }
 
   /**
@@ -132,23 +135,30 @@ class ConfigHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests setting the front page path.
+   * Tests setting the front page path reports 1 update.
+   *
+   * @dataProvider dataProviderSetFrontPage
    */
-  public function testSetFrontPage(): void {
-    $this->configHelper->setFrontPage('/node/1');
+  #[DataProvider('dataProviderSetFrontPage')]
+  public function testSetFrontPage(string $path, string $expected): void {
+    $this->configHelper->setFrontPage($path);
 
-    $value = $this->config('system.site')->get('page.front');
-    $this->assertEquals('/node/1', $value);
+    $this->assertEquals($expected, $this->config('system.site')->get('page.front'));
+    $this->assertSame([[Reporter::UPDATED, 'Set "page.front" in "system.site".']], $this->reportedMessages());
+    $this->assertSame(['Set "page.front" in "system.site".'], $this->messengerMessages('status'));
   }
 
   /**
-   * Tests that a front page path without a leading slash gets normalized.
+   * Data provider for testSetFrontPage().
+   *
+   * @return array<string, array{string, string}>
+   *   The path passed and the path stored.
    */
-  public function testSetFrontPageWithoutLeadingSlash(): void {
-    $this->configHelper->setFrontPage('node/2');
-
-    $value = $this->config('system.site')->get('page.front');
-    $this->assertEquals('/node/2', $value);
+  public static function dataProviderSetFrontPage(): array {
+    return [
+      'leading slash' => ['/node/1', '/node/1'],
+      'no leading slash' => ['node/2', '/node/2'],
+    ];
   }
 
   /**
@@ -174,14 +184,9 @@ class ConfigHelperTest extends KernelTestBase {
 
     $this->assertEquals('Actual', $this->config('system.site')->get('name'));
 
-    $warnings = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($warnings);
-    $warning = (string) reset($warnings);
-    $this->assertStringContainsString('Actual', $warning);
-    $this->assertStringContainsString('Expected', $warning);
-
-    $this->assertStringContainsString('Actual', $result);
-    $this->assertStringContainsString('Expected', $result);
+    $expected = 'Value "name" in "system.site" is "Actual" but expected "Expected" - skipped.';
+    $this->assertSame([$expected], $this->messengerMessages('warning'));
+    $this->assertSame($expected, $result);
   }
 
   /**
@@ -241,8 +246,7 @@ class ConfigHelperTest extends KernelTestBase {
     $this->configHelper->set('drupal_helpers.test_guard', 'flag', FALSE, NULL);
     $this->assertTrue($this->config('drupal_helpers.test_guard')->get('flag'));
 
-    $warnings = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertNotEmpty($warnings);
+    $this->assertSame(['Value "flag" in "drupal_helpers.test_guard" is "TRUE" but expected "NULL" - skipped.'], $this->messengerMessages('warning'));
   }
 
 }

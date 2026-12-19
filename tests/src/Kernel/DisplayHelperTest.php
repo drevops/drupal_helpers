@@ -8,9 +8,8 @@ use Drupal\Core\Entity\Display\EntityDisplayInterface;
 use Drupal\Core\Entity\Display\EntityFormDisplayInterface;
 use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\drupal_helpers\Helpers\Display;
-use Drupal\field\Entity\FieldConfig;
-use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -20,6 +19,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(Display::class)]
 #[RunTestsInSeparateProcesses]
 class DisplayHelperTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -40,18 +41,7 @@ class DisplayHelperTest extends KernelTestBase {
     $this->installEntitySchema('entity_test');
     $this->installEntitySchema('user');
 
-    FieldStorageConfig::create([
-      'field_name' => 'field_subtitle',
-      'entity_type' => 'entity_test',
-      'type' => 'string',
-    ])->save();
-
-    FieldConfig::create([
-      'field_name' => 'field_subtitle',
-      'entity_type' => 'entity_test',
-      'bundle' => 'entity_test',
-      'label' => 'Subtitle',
-    ])->save();
+    $this->createFieldFixture('entity_test', 'entity_test', 'field_subtitle', 'string', 'Subtitle');
 
     $this->displayHelper = $this->container->get('drupal_helpers.display');
   }
@@ -141,9 +131,7 @@ class DisplayHelperTest extends KernelTestBase {
       'type' => 'string_textfield',
     ]);
 
-    $messages = $this->container->get('messenger')->messagesByType('status');
-    $this->assertNotEmpty($messages);
-    $this->assertStringContainsString('field_subtitle', (string) reset($messages));
+    $this->assertSame(['Set component "field_subtitle" on the form display "entity_test.entity_test.default".'], $this->messengerMessages('status'));
   }
 
   /**

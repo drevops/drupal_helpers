@@ -12,8 +12,33 @@ use Drupal\drupal_helpers\Report\Reporter;
  * Provides sandbox batching support for helper services.
  *
  * Classes using this trait must also use StringTranslationTrait.
+ *
+ * Each batched call in a deploy hook keeps its own state in the sandbox, so 1
+ * hook can make several batched calls. The calls run in order: a call waits
+ * until every earlier call has finished, and '#finished' reports the progress
+ * of all calls together.
+ *
+ * A call finds its state by its position among the batched calls of an
+ * invocation. The position restarts when '#finished' is absent. Core and Drush
+ * unset '#finished' after each invocation, and a custom runner must do the
+ * same.
  */
 trait BatchTrait {
+
+  /**
+   * Sandbox key holding the state of each batched call, in call order.
+   */
+  protected const BATCH_STATES = '_drupal_helpers_batches';
+
+  /**
+   * Sandbox key holding the position of the next batched call.
+   */
+  protected const BATCH_CURSOR = '_drupal_helpers_cursor';
+
+  /**
+   * Callback return value that counts an item as skipped.
+   */
+  protected const BATCH_ITEM_SKIPPED = '_drupal_helpers_batch_item_skipped';
 
   /**
    * The sandbox array, or NULL for non-batched operations.
@@ -29,6 +54,11 @@ trait BatchTrait {
    * Number of failed items listed in the completion warning before truncation.
    */
   protected int $errorSummaryLimit = 10;
+
+  /**
+   * The 'results' accumulator of the most recent batch() call.
+   */
+  protected array $batchResults = [];
 
   /**
    * Get the entity type manager.
@@ -84,8 +114,8 @@ trait BatchTrait {
    *
    * With $continue_on_error, a callback that throws does not abort the run:
    * the failure is recorded and the remaining items are still processed. The
-   * completion message reports the number of failures and the full list is
-   * available in the sandbox 'errors' key.
+   * completion message reports the number of failures, and a warning lists
+   * the failed items.
    *
    * @param array $items
    *   Array of items to process.
@@ -106,58 +136,46 @@ trait BatchTrait {
    */
   public function batch(array $items, callable $callback, string $label = 'items', bool $continue_on_error = FALSE, ?string $status = Reporter::PROCESSED): ?string {
     if ($this->sandbox === NULL) {
-      if (empty($items)) {
-        $message = $this->t('No @label to process.', ['@label' => $label]);
-        $this->getReporter()->message($message);
+      return $this->batchAll($items, $callback, $label, $continue_on_error, $status);
+    }
 
-        return (string) $message;
+    $slot = $this->batchClaimSlot();
+
+    if ($this->batchWaits($slot)) {
+      $this->batchUpdateProgress();
+
+      return NULL;
+    }
+
+    $this->sandbox[self::BATCH_STATES][$slot] ??= $this->batchInitState($items, $label);
+
+    $state = &$this->sandbox[self::BATCH_STATES][$slot];
+
+    if ($state['message'] === NULL) {
+      foreach (array_slice($state['items'], $state['current'], max(1, $this->batchSize)) as $item) {
+        $context = ['index' => $state['current'], 'total' => $state['total'], 'results' => &$state['results']];
+
+        if (!$this->batchInvoke($callback, $item, $context, $continue_on_error, $state['errors'])) {
+          $state['skipped']++;
+        }
+
+        $state['current']++;
       }
 
-      $total = count($items);
-      $results = [];
-      $errors = [];
-
-      foreach (array_values($items) as $index => $item) {
-        $this->batchInvoke($callback, $item, ['index' => $index, 'total' => $total, 'results' => &$results], $continue_on_error, $errors);
-      }
-
-      return $this->batchFinish($label, $total, $errors, $status);
-    }
-
-    if (!isset($this->sandbox['items'])) {
-      $this->sandbox['items'] = array_values($items);
-      $this->sandbox['total'] = count($this->sandbox['items']);
-      $this->sandbox['current'] = 0;
-      $this->sandbox['results'] = [];
-      $this->sandbox['errors'] = [];
-
-      if ($this->sandbox['total'] === 0) {
-        $this->sandbox['#finished'] = 1;
-        $message = $this->t('No @label to process.', ['@label' => $label]);
-        $this->getReporter()->message($message);
-
-        return (string) $message;
+      if ($state['current'] >= $state['total']) {
+        $state['message'] = $this->batchFinish($label, $state['total'], $state['errors'], $status, $state['skipped']);
+        // The items are not read again once the call has finished.
+        unset($state['items']);
       }
     }
 
-    $batch_items = array_slice($this->sandbox['items'], $this->sandbox['current'], $this->batchSize);
+    $this->batchResults = $state['results'];
+    $message = $state['message'];
+    unset($state);
 
-    foreach ($batch_items as $item) {
-      $this->batchInvoke($callback, $item, [
-        'index' => $this->sandbox['current'],
-        'total' => $this->sandbox['total'],
-        'results' => &$this->sandbox['results'],
-      ], $continue_on_error, $this->sandbox['errors']);
-      $this->sandbox['current']++;
-    }
+    $this->batchUpdateProgress();
 
-    $this->sandbox['#finished'] = $this->sandbox['total'] > 0 ? $this->sandbox['current'] / $this->sandbox['total'] : 1;
-
-    if ($this->sandbox['#finished'] >= 1) {
-      return $this->batchFinish($label, $this->sandbox['total'], $this->sandbox['errors'], $status);
-    }
-
-    return NULL;
+    return $message;
   }
 
   /**
@@ -194,7 +212,8 @@ trait BatchTrait {
    * Process the results of an entity query with optional sandbox batching.
    *
    * The query runs once and its IDs are stored in the sandbox. Each matched
-   * entity is loaded and passed to the callback.
+   * entity is loaded and passed to the callback. An ID whose entity no longer
+   * loads is counted as skipped, not processed.
    *
    * @param \Drupal\Core\Entity\Query\QueryInterface $query
    *   The entity query selecting the entities to process.
@@ -214,7 +233,7 @@ trait BatchTrait {
     $entity_type = $query->getEntityTypeId();
     $ids = [];
 
-    if (!$this->sandbox || !isset($this->sandbox['items'])) {
+    if ($this->batchNeedsItems()) {
       // Query::execute() returns an int only when the query has the "count"
       // flag set, which batching never does; guard it anyway for PHPStan.
       $result = $query->execute();
@@ -223,13 +242,200 @@ trait BatchTrait {
 
     $storage = $this->getEntityTypeManager()->getStorage($entity_type);
 
-    return $this->batch($ids, function ($id, array $context) use ($storage, $callback): void {
+    return $this->batch($ids, function ($id, array $context) use ($storage, $callback): ?string {
       $entity = $storage->load($id);
 
-      if ($entity) {
-        $callback($entity, $context);
+      if ($entity === NULL) {
+        return self::BATCH_ITEM_SKIPPED;
       }
+
+      $callback($entity, $context);
+
+      return NULL;
     }, $entity_type . ' entities', $continue_on_error, $status);
+  }
+
+  /**
+   * Check whether the next batch() call needs its items.
+   *
+   * A batched call that has already started keeps its items in the sandbox,
+   * and a call that waits for an earlier call does not read them yet. Callers
+   * check this to skip an expensive query or file read.
+   *
+   * @return bool
+   *   TRUE when the next batch() call starts from the items it receives.
+   */
+  protected function batchNeedsItems(): bool {
+    if ($this->sandbox === NULL) {
+      return TRUE;
+    }
+
+    $slot = $this->batchNextSlot();
+
+    return !isset($this->sandbox[self::BATCH_STATES][$slot]) && !$this->batchWaits($slot);
+  }
+
+  /**
+   * Process all items at once, without a sandbox.
+   *
+   * @param array $items
+   *   Array of items to process.
+   * @param callable $callback
+   *   Callback receiving each item and a context array.
+   * @param string $label
+   *   Human-readable label for status messages.
+   * @param bool $continue_on_error
+   *   TRUE to record per-item failures and keep processing.
+   * @param string|null $status
+   *   Reporter status the processed items are counted under, or NULL.
+   *
+   * @return string
+   *   The completion status message.
+   */
+  protected function batchAll(array $items, callable $callback, string $label, bool $continue_on_error, ?string $status): string {
+    $this->batchResults = [];
+
+    if ($items === []) {
+      return $this->batchReportEmpty($label);
+    }
+
+    $total = count($items);
+    $errors = [];
+    $skipped = 0;
+    // A callback can start another batch on this helper, so the accumulator
+    // stays local until the run ends.
+    $results = [];
+
+    foreach (array_values($items) as $index => $item) {
+      $context = ['index' => $index, 'total' => $total, 'results' => &$results];
+
+      if (!$this->batchInvoke($callback, $item, $context, $continue_on_error, $errors)) {
+        $skipped++;
+      }
+    }
+
+    $this->batchResults = $results;
+
+    return $this->batchFinish($label, $total, $errors, $status, $skipped);
+  }
+
+  /**
+   * Build the sandbox state of a batched call.
+   *
+   * @param array $items
+   *   Array of items to process.
+   * @param string $label
+   *   Human-readable label for status messages.
+   *
+   * @return array
+   *   The state, with its completion 'message' already set when there are no
+   *   items.
+   */
+  protected function batchInitState(array $items, string $label): array {
+    $state = [
+      'items' => array_values($items),
+      'total' => count($items),
+      'current' => 0,
+      'results' => [],
+      'errors' => [],
+      'skipped' => 0,
+      'message' => NULL,
+    ];
+
+    if ($state['total'] === 0) {
+      $state['message'] = $this->batchReportEmpty($label);
+      unset($state['items']);
+    }
+
+    return $state;
+  }
+
+  /**
+   * Report that there is nothing to process.
+   *
+   * @param string $label
+   *   Human-readable label for status messages.
+   *
+   * @return string
+   *   The completion status message.
+   */
+  protected function batchReportEmpty(string $label): string {
+    $message = $this->t('No @label to process.', ['@label' => $label]);
+    $this->getReporter()->message($message);
+
+    return (string) $message;
+  }
+
+  /**
+   * Get the position of the next batched call in this invocation.
+   *
+   * @return int
+   *   The zero-based position.
+   */
+  protected function batchNextSlot(): int {
+    // Each batched call sets '#finished', so its absence marks the first call
+    // of an invocation.
+    if (!isset($this->sandbox['#finished'])) {
+      return 0;
+    }
+
+    return (int) ($this->sandbox[self::BATCH_CURSOR] ?? 0);
+  }
+
+  /**
+   * Claim the position of the current batched call.
+   *
+   * @return int
+   *   The zero-based position of the call.
+   */
+  protected function batchClaimSlot(): int {
+    $slot = $this->batchNextSlot();
+    $this->sandbox[self::BATCH_CURSOR] = $slot + 1;
+
+    return $slot;
+  }
+
+  /**
+   * Check whether a batched call must wait for an earlier call.
+   *
+   * @param int $slot
+   *   The position of the call.
+   *
+   * @return bool
+   *   TRUE when an earlier call has not finished.
+   */
+  protected function batchWaits(int $slot): bool {
+    for ($i = 0; $i < $slot; $i++) {
+      if (($this->sandbox[self::BATCH_STATES][$i]['message'] ?? NULL) === NULL) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Set '#finished' to the mean progress of the batched calls.
+   *
+   * A call that has not started counts as 0, so '#finished' reaches 1 only
+   * when every call has finished.
+   */
+  protected function batchUpdateProgress(): void {
+    $states = $this->sandbox[self::BATCH_STATES] ?? [];
+    $count = max(count($states), (int) ($this->sandbox[self::BATCH_CURSOR] ?? 0), 1);
+    $done = 0.0;
+
+    for ($i = 0; $i < $count; $i++) {
+      $state = $states[$i] ?? NULL;
+
+      if ($state === NULL) {
+        continue;
+      }
+
+      $done += $state['message'] !== NULL ? 1.0 : $state['current'] / $state['total'];
+    }
+
+    $this->sandbox['#finished'] = $done / $count;
   }
 
   /**
@@ -278,19 +484,23 @@ trait BatchTrait {
    *   TRUE to catch a thrown error and record it; FALSE to let it propagate.
    * @param array $errors
    *   Accumulator receiving a record for each caught failure (by reference).
+   *
+   * @return bool
+   *   FALSE when the callback returned self::BATCH_ITEM_SKIPPED, otherwise
+   *   TRUE, including for a recorded failure.
    */
-  protected function batchInvoke(callable $callback, mixed $item, array $context, bool $continue_on_error, array &$errors): void {
+  protected function batchInvoke(callable $callback, mixed $item, array $context, bool $continue_on_error, array &$errors): bool {
     if (!$continue_on_error) {
-      $callback($item, $context);
-
-      return;
+      return $callback($item, $context) !== self::BATCH_ITEM_SKIPPED;
     }
 
     try {
-      $callback($item, $context);
+      return $callback($item, $context) !== self::BATCH_ITEM_SKIPPED;
     }
     catch (\Throwable $exception) {
       $errors[] = ['index' => $context['index'], 'item' => $item, 'message' => $exception->getMessage()];
+
+      return TRUE;
     }
   }
 
@@ -300,36 +510,40 @@ trait BatchTrait {
    * @param string $label
    *   Human-readable label for status messages.
    * @param int $total
-   *   Total number of items processed.
+   *   Total number of items, including skipped ones.
    * @param array $errors
    *   Records of caught per-item failures.
    * @param string|null $status
    *   Reporter status the successful items are counted under, or NULL to report
    *   the completion message without counting.
+   * @param int $skipped
+   *   Number of items the callback skipped.
    *
    * @return string
    *   The completion status message.
    */
-  protected function batchFinish(string $label, int $total, array $errors, ?string $status): string {
+  protected function batchFinish(string $label, int $total, array $errors, ?string $status, int $skipped = 0): string {
+    $processed = $total - $skipped;
     $failed = count($errors);
-    $success = $total - $failed;
+    $success = $processed - $failed;
+    $args = ['@count' => $processed, '@label' => $label, '@failed' => $failed, '@skipped' => $skipped];
 
-    if ($failed > 0) {
-      $message = (string) $this->t('Processed @total @label, @failed failed.', [
-        '@total' => $total,
-        '@label' => $label,
-        '@failed' => $failed,
-      ]);
-    }
-    else {
-      $message = (string) $this->t('Processed @total @label.', ['@total' => $total, '@label' => $label]);
-    }
+    $message = match (TRUE) {
+      $failed > 0 && $skipped > 0 => (string) $this->t('Processed @count @label, @failed failed, @skipped skipped.', $args),
+      $failed > 0 => (string) $this->t('Processed @count @label, @failed failed.', $args),
+      $skipped > 0 => (string) $this->t('Processed @count @label, @skipped skipped.', $args),
+      default => (string) $this->t('Processed @count @label.', $args),
+    };
 
     if ($status !== NULL && $success > 0) {
       $this->getReporter()->record($status, $message, $success);
     }
     else {
       $this->getReporter()->message($message);
+    }
+
+    if ($skipped > 0) {
+      $this->getReporter()->skipped($this->t('Skipped @skipped @label.', $args), $skipped);
     }
 
     if ($failed > 0) {

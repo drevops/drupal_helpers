@@ -39,16 +39,6 @@ use Drupal\drupal_helpers\Report\Reporter;
 class Helper {
 
   /**
-   * Cached cloned service instances keyed by sandbox ID and service name.
-   */
-  protected static array $instances = [];
-
-  /**
-   * Counter for generating unique sandbox IDs.
-   */
-  protected static int $instanceId = 0;
-
-  /**
    * Get the term helper service.
    */
   public static function term(?array &$sandbox = NULL, int $batch_size = 50): Term {
@@ -131,9 +121,9 @@ class Helper {
   /**
    * Get the role helper service.
    */
-  public static function role(): Role {
+  public static function role(?array &$sandbox = NULL, int $batch_size = 50): Role {
     /** @var \Drupal\drupal_helpers\Helpers\Role */
-    return static::service('role');
+    return static::service('role', $sandbox, $batch_size);
   }
 
   /**
@@ -148,8 +138,10 @@ class Helper {
    * Get the interface translation helper service.
    */
   public static function translation(): Translation {
+    static::checkModules(['locale']);
+
     /** @var \Drupal\drupal_helpers\Helpers\Translation */
-    return static::service('translation');
+    return \Drupal::service('drupal_helpers.translation');
   }
 
   /**
@@ -186,7 +178,11 @@ class Helper {
   }
 
   /**
-   * Get or create a sandbox-aware service instance.
+   * Get a service instance, bound to the sandbox when one is given.
+   *
+   * A sandbox call returns a new clone bound to that sandbox and batch size,
+   * so the shared service stays unbatched. The batch state lives in the
+   * sandbox, so separate clones of 1 sandbox share it.
    *
    * @param string $name
    *   Service name suffix (e.g., 'term', 'entity').
@@ -208,18 +204,11 @@ class Helper {
       return $instance;
     }
 
-    $sandbox['_dh_id'] ??= ++static::$instanceId;
+    $clone = clone $instance;
+    $clone->setSandbox($sandbox);
+    $clone->setBatchSize($batch_size);
 
-    $key = $sandbox['_dh_id'] . ':' . $name;
-
-    if (!isset(static::$instances[$key])) {
-      $clone = clone $instance;
-      $clone->setSandbox($sandbox);
-      $clone->setBatchSize($batch_size);
-      static::$instances[$key] = $clone;
-    }
-
-    return static::$instances[$key];
+    return $clone;
   }
 
   /**
@@ -232,8 +221,19 @@ class Helper {
    *   If any required modules are missing.
    */
   protected static function checkRequirements(HelperBase $helper): void {
-    $required = $helper->requiredModules();
+    static::checkModules($helper->requiredModules());
+  }
 
+  /**
+   * Check that modules are installed.
+   *
+   * @param string[] $required
+   *   Module machine names.
+   *
+   * @throws \RuntimeException
+   *   If any of the modules are missing.
+   */
+  protected static function checkModules(array $required): void {
     if ($required === []) {
       return;
     }

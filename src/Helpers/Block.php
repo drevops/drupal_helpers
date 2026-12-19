@@ -55,43 +55,66 @@ class Block extends HelperBase {
    *   - 'visibility': Visibility condition configuration keyed by condition ID.
    * @param bool $skip_existing
    *   If TRUE, skip placing when a block with the resolved machine name already
-   *   exists. Defaults to TRUE.
+   *   exists. If FALSE, replace that block. Defaults to TRUE.
    *
    * @return \Drupal\Core\Entity\EntityInterface|null
-   *   Created block entity, or the existing one when skipped.
+   *   Created or replacing block entity, or the existing one when skipped.
    */
   public function place(string $plugin_id, string $theme, string $region, array $options = [], bool $skip_existing = TRUE): ?EntityInterface {
     $id = $options['id'] ?? $this->deriveId($theme, $plugin_id);
     $storage = $this->entityTypeManager->getStorage('block');
 
-    if ($skip_existing) {
-      $existing = $storage->load($id);
-      if ($existing instanceof EntityInterface) {
+    $existing = $storage->load($id);
+    $original = NULL;
+
+    if ($existing instanceof EntityInterface) {
+      if ($skip_existing) {
         $this->reporter->skipped($this->t('Block "@id" already exists - skipped.', [
           '@id' => $id,
         ]));
 
         return $existing;
       }
+
+      // A config entity ID is unique, so the new block cannot be saved beside
+      // the existing one.
+      $original = $existing->toArray();
+      $existing->delete();
     }
 
-    $block = $storage->create([
-      'id' => $id,
-      'plugin' => $plugin_id,
-      'theme' => $theme,
-      'region' => $region,
-      'weight' => $options['weight'] ?? 0,
-      'settings' => $options['settings'] ?? [],
-      'visibility' => $options['visibility'] ?? [],
-    ]);
-    $block->save();
+    try {
+      $block = $storage->create([
+        'id' => $id,
+        'plugin' => $plugin_id,
+        'theme' => $theme,
+        'region' => $region,
+        'weight' => $options['weight'] ?? 0,
+        'settings' => $options['settings'] ?? [],
+        'visibility' => $options['visibility'] ?? [],
+      ]);
+      $block->save();
+    }
+    catch (\Throwable $exception) {
+      if ($original !== NULL) {
+        $storage->create($original)->save();
+      }
 
-    $this->reporter->created($this->t('Placed block "@plugin" as "@id" in "@theme:@region".', [
+      throw $exception;
+    }
+
+    $args = [
       '@plugin' => $plugin_id,
       '@id' => $id,
       '@theme' => $theme,
       '@region' => $region,
-    ]));
+    ];
+
+    if ($existing instanceof EntityInterface) {
+      $this->reporter->updated($this->t('Replaced block "@id" with "@plugin" in "@theme:@region".', $args));
+    }
+    else {
+      $this->reporter->created($this->t('Placed block "@plugin" as "@id" in "@theme:@region".', $args));
+    }
 
     return $block;
   }
@@ -123,20 +146,14 @@ class Block extends HelperBase {
    *   - 'options': (optional) Overrides as accepted by place().
    *
    * @return int
-   *   Number of processed blocks.
+   *   Number of placed blocks. Skipped blocks are not counted.
    */
   public function placeMultiple(array $blocks): int {
-    $count = 0;
-
-    foreach ($blocks as $block) {
-      $result = $this->place($block['plugin'], $block['theme'], $block['region'], $block['options'] ?? []);
-
-      if ($result instanceof EntityInterface) {
-        $count++;
+    return $this->countCreated(function () use ($blocks): void {
+      foreach ($blocks as $block) {
+        $this->place($block['plugin'], $block['theme'], $block['region'], $block['options'] ?? []);
       }
-    }
-
-    return $count;
+    });
   }
 
   /**
@@ -238,20 +255,14 @@ class Block extends HelperBase {
    *   bundle) alongside 'info' and any field values.
    *
    * @return int
-   *   Number of processed block content entities.
+   *   Number of created block content entities. Skipped ones are not counted.
    */
   public function createContentMultiple(array $blocks): int {
-    $count = 0;
-
-    foreach ($blocks as $block) {
-      $result = $this->createContent($block['type'], $block);
-
-      if ($result instanceof EntityInterface) {
-        $count++;
+    return $this->countCreated(function () use ($blocks): void {
+      foreach ($blocks as $block) {
+        $this->createContent($block['type'], $block);
       }
-    }
-
-    return $count;
+    });
   }
 
   /**

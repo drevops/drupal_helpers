@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversFunction('parse_class_description')]
 #[CoversFunction('parse_methods')]
 #[CoversFunction('parse_method_docblock')]
+#[CoversFunction('docblock_is_inheritdoc')]
 #[CoversFunction('build_signature')]
 #[CoversFunction('dedent_code')]
 #[CoversFunction('replace_content')]
@@ -166,7 +167,7 @@ EOD,
         '',
       ],
 
-      'multiple docblocks picks first before class' => [
+      'class docblock wins over file docblock' => [
         <<<'EOD'
 <?php
 
@@ -182,7 +183,97 @@ namespace Foo;
 class MultiDoc {
 }
 EOD,
-        'File-level docblock.',
+        'This is the class description.',
+      ],
+
+      'final class' => [
+        <<<'EOD'
+<?php
+
+/**
+ * Final helper.
+ */
+final class FinalHelper {
+}
+EOD,
+        'Final helper.',
+      ],
+
+      'readonly class' => [
+        <<<'EOD'
+<?php
+
+/**
+ * Readonly helper.
+ */
+readonly class ReadonlyHelper {
+}
+EOD,
+        'Readonly helper.',
+      ],
+
+      'final readonly class' => [
+        <<<'EOD'
+<?php
+
+/**
+ * Final readonly helper.
+ */
+final readonly class FinalReadonlyHelper {
+}
+EOD,
+        'Final readonly helper.',
+      ],
+
+      'single attribute line' => [
+        <<<'EOD'
+<?php
+
+/**
+ * Attributed helper.
+ */
+#[Hook('foo')]
+class Attributed {
+}
+EOD,
+        'Attributed helper.',
+      ],
+
+      'several attribute lines with modifier' => [
+        <<<'EOD'
+<?php
+
+/**
+ * Multi attributed helper.
+ */
+#[Hook('foo')]
+#[AllowDynamicProperties]
+#[\Deprecated]
+final class MultiAttributed {
+}
+EOD,
+        'Multi attributed helper.',
+      ],
+
+      'file docblock with attributes on class' => [
+        <<<'EOD'
+<?php
+
+/**
+ * @file
+ * File-level docblock.
+ */
+
+namespace Foo;
+
+/**
+ * Class description.
+ */
+#[Hook('foo')]
+abstract class FileAndAttributes {
+}
+EOD,
+        'Class description.',
       ],
 
       'empty source' => [
@@ -209,7 +300,7 @@ EOD,
 abstract class HelperBase {
 }
 EOD,
-        '',
+        'Base helper class.',
       ],
     ];
   }
@@ -288,7 +379,19 @@ EOD,
         NULL,
       ],
 
-      'inheritdoc with code still returns data' => [
+      'inheritdoc with tags returns null' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * @param string $foo
+ * @return void
+ */
+EOD,
+        NULL,
+      ],
+
+      'inheritdoc with code is parsed without inheritdoc description' => [
         <<<'EOD'
 /**
  * {@inheritdoc}
@@ -299,8 +402,36 @@ EOD,
  */
 EOD,
         [
-          'description' => '{@inheritdoc}',
+          'description' => '',
           'example' => 'Example code here.',
+        ],
+      ],
+
+      'inheritdoc with description is parsed' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * Real description.
+ */
+EOD,
+        [
+          'description' => 'Real description.',
+          'example' => '',
+        ],
+      ],
+
+      'description before inheritdoc is parsed' => [
+        <<<'EOD'
+/**
+ * Real description.
+ *
+ * {@inheritdoc}
+ */
+EOD,
+        [
+          'description' => 'Real description.',
+          'example' => '',
         ],
       ],
 
@@ -396,6 +527,98 @@ EOD,
           'description' => 'Deep indent.',
           'example' => "\$x = 1;\n\$y = 2;",
         ],
+      ],
+    ];
+  }
+
+  /**
+   * Tests detecting a docblock that holds only {@inheritdoc} and tags.
+   *
+   * @dataProvider dataProviderDocblockIsInheritdoc
+   */
+  #[DataProvider('dataProviderDocblockIsInheritdoc')]
+  public function testDocblockIsInheritdoc(string $docblock, bool $expected): void {
+    $actual = docblock_is_inheritdoc($docblock);
+    $this->assertSame($expected, $actual);
+  }
+
+  public static function dataProviderDocblockIsInheritdoc(): array {
+    return [
+      'bare inheritdoc' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ */
+EOD,
+        TRUE,
+      ],
+
+      'inheritdoc with tags after it' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * @param string $foo
+ * @return void
+ */
+EOD,
+        TRUE,
+      ],
+
+      'inheritdoc with tag continuation lines' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * @param string $foo
+ *   Foo param.
+ *
+ * @return string
+ *   The result.
+ */
+EOD,
+        TRUE,
+      ],
+
+      'inheritdoc with description' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * Extra description.
+ */
+EOD,
+        FALSE,
+      ],
+
+      'inheritdoc with code example' => [
+        <<<'EOD'
+/**
+ * {@inheritdoc}
+ *
+ * @code
+ * Example code here.
+ * @endcode
+ */
+EOD,
+        FALSE,
+      ],
+
+      'plain description' => [
+        <<<'EOD'
+/**
+ * Plain description.
+ */
+EOD,
+        FALSE,
+      ],
+
+      'empty docblock' => [
+        <<<'EOD'
+/**
+ */
+EOD,
+        FALSE,
       ],
     ];
   }
@@ -754,6 +977,82 @@ EOD,
             'name' => 'documented',
             'signature' => 'documented(): void',
             'description' => 'Documented method.',
+            'example' => '',
+          ],
+        ],
+      ],
+
+      'inheritdoc with description is documented' => [
+        <<<'EOD'
+<?php
+class Foo {
+  /**
+   * {@inheritdoc}
+   *
+   * Extra behaviour.
+   */
+  public function extended(): void {
+  }
+}
+EOD,
+        [],
+        [
+          [
+            'name' => 'extended',
+            'signature' => 'extended(): void',
+            'description' => 'Extra behaviour.',
+            'example' => '',
+          ],
+        ],
+      ],
+
+      'adjacent docblocks use only the one before the function' => [
+        <<<'EOD'
+<?php
+class Foo {
+  /**
+   * Stray docblock.
+   */
+  /**
+   * Real method.
+   */
+  public function realMethod(): void {
+  }
+}
+EOD,
+        [],
+        [
+          [
+            'name' => 'realMethod',
+            'signature' => 'realMethod(): void',
+            'description' => 'Real method.',
+            'example' => '',
+          ],
+        ],
+      ],
+
+      'stray docblock before code does not merge with a later method' => [
+        <<<'EOD'
+<?php
+class Foo {
+  /**
+   * Stray docblock.
+   */
+  protected $value;
+
+  /**
+   * Real method.
+   */
+  public function realMethod(): void {
+  }
+}
+EOD,
+        [],
+        [
+          [
+            'name' => 'realMethod',
+            'signature' => 'realMethod(): void',
+            'description' => 'Real method.',
             'example' => '',
           ],
         ],
@@ -1514,7 +1813,7 @@ EOD,
         ],
       ],
 
-      'skips built-in skip methods' => [
+      'skips only requiredModules and documents batch methods' => [
         [
           'WithSkip.php' => <<<'EOD'
 <?php
@@ -1570,6 +1869,30 @@ EOD,
             'description' => 'With skip methods.',
             'source' => 'src/Helpers/WithSkip.php',
             'methods' => [
+              [
+                'name' => 'setSandbox',
+                'signature' => 'setSandbox(): void',
+                'description' => 'Set sandbox.',
+                'example' => '',
+              ],
+              [
+                'name' => 'setBatchSize',
+                'signature' => 'setBatchSize(): void',
+                'description' => 'Set batch size.',
+                'example' => '',
+              ],
+              [
+                'name' => 'batch',
+                'signature' => 'batch(): void',
+                'description' => 'Batch.',
+                'example' => '',
+              ],
+              [
+                'name' => 'batchEntity',
+                'signature' => 'batchEntity(): void',
+                'description' => 'Batch entity.',
+                'example' => '',
+              ],
               [
                 'name' => 'useful',
                 'signature' => 'useful(): string',

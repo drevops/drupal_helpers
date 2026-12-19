@@ -7,6 +7,7 @@ namespace Drupal\Tests\drupal_helpers\Kernel;
 use Drupal\drupal_helpers\Helper;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -17,6 +18,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(Helper::class)]
 #[RunTestsInSeparateProcesses]
 class ReporterKernelTest extends KernelTestBase {
+
+  use HelperKernelTestTrait;
 
   /**
    * {@inheritdoc}
@@ -32,8 +35,7 @@ class ReporterKernelTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('user');
 
-    $vocabulary_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
-    $vocabulary_storage->create(['vid' => 'tags', 'name' => 'Tags'])->save();
+    $this->createVocabularyFixture();
   }
 
   /**

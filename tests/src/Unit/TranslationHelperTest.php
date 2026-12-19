@@ -4,17 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Unit;
 
-use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Logger\LoggerChannelInterface;
-use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\drupal_helpers\Helpers\Translation;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\locale\SourceString;
 use Drupal\locale\StringStorageInterface;
 use Drupal\locale\TranslationString;
+use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,31 +19,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Translation::class)]
 class TranslationHelperTest extends TestCase {
 
-  /**
-   * The entity type manager mock.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $entityTypeManager;
-
-  /**
-   * The messenger mock.
-   *
-   * @var \Drupal\Core\Messenger\MessengerInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $messenger;
-
-  /**
-   * The reporter forwarding to the messenger mock.
-   */
-  protected Reporter $reporter;
-
-  /**
-   * The translation stub.
-   *
-   * @var \Drupal\Core\StringTranslation\TranslationInterface&\PHPUnit\Framework\MockObject\MockObject
-   */
-  protected MockObject $translation;
+  use HelperUnitTestTrait;
 
   /**
    * {@inheritdoc}
@@ -55,19 +27,7 @@ class TranslationHelperTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
-    $this->messenger = $this->createMock(MessengerInterface::class);
-    $this->reporter = new Reporter($this->createMock(LoggerChannelInterface::class), $this->messenger);
-
-    $this->translation = $this->createMock(TranslationInterface::class);
-    $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
-  }
-
-  /**
-   * Tests that requiredModules returns the locale module.
-   */
-  public function testRequiredModules(): void {
-    $this->assertEquals(['locale'], $this->buildTranslation($this->createMock(StringStorageInterface::class))->requiredModules());
+    $this->setUpHelperMocks();
   }
 
   /**
@@ -182,7 +142,7 @@ class TranslationHelperTest extends TestCase {
    *   The locale string storage, or NULL to simulate the missing service.
    */
   protected function buildTranslation(?StringStorageInterface $string_storage): Translation {
-    $helper = new Translation($this->entityTypeManager, $this->reporter, $string_storage);
+    $helper = new Translation($this->reporter, $string_storage);
     $helper->setStringTranslation($this->translation);
 
     return $helper;

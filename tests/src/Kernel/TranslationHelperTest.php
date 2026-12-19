@@ -54,10 +54,10 @@ class TranslationHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that requiredModules returns the locale module.
+   * Tests that the facade returns the translation service.
    */
-  public function testRequiredModules(): void {
-    $this->assertEquals(['locale'], $this->translationHelper->requiredModules());
+  public function testFacadeReturnsService(): void {
+    $this->assertSame($this->translationHelper, Helper::translation());
   }
 
   /**

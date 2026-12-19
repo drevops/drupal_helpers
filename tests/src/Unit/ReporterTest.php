@@ -126,15 +126,33 @@ class ReporterTest extends TestCase {
   }
 
   /**
-   * Tests that a non-positive count records nothing and surfaces nothing.
+   * Tests that a non-positive count surfaces the message without counting it.
+   *
+   * @dataProvider dataProviderRecordNonPositiveCount
    */
-  public function testRecordIgnoresNonPositiveCount(): void {
-    $this->messenger->expects($this->never())->method('addStatus');
+  #[DataProvider('dataProviderRecordNonPositiveCount')]
+  public function testRecordNonPositiveCount(int $count): void {
+    $this->logger->expects($this->once())->method('info')->with('@message', ['@message' => 'Nothing to do.']);
+    $this->messenger->expects($this->once())->method('addStatus')->with('Nothing to do.');
 
-    $this->reporter->record(Reporter::CREATED, 'ignored', 0);
+    $this->reporter->record(Reporter::CREATED, 'Nothing to do.', $count);
 
     $this->assertSame(0, $this->reporter->count(Reporter::CREATED));
-    $this->assertSame([], $this->reporter->messages());
+    $this->assertSame([['status' => Reporter::CREATED, 'message' => 'Nothing to do.']], $this->reporter->messages());
+    $this->assertSame('No changes.', $this->reporter->summary());
+  }
+
+  /**
+   * Data provider for testRecordNonPositiveCount().
+   *
+   * @return array<string, array{int}>
+   *   A count below 1.
+   */
+  public static function dataProviderRecordNonPositiveCount(): array {
+    return [
+      'zero' => [0],
+      'negative' => [-3],
+    ];
   }
 
   /**
