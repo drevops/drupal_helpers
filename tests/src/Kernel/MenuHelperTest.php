@@ -47,10 +47,10 @@ class MenuHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that requiredModules returns an empty array.
+   * Tests that requiredModules returns the menu_link_content module.
    */
   public function testRequiredModules(): void {
-    $this->assertEquals([], $this->menuHelper->requiredModules());
+    $this->assertEquals(['menu_link_content'], $this->menuHelper->requiredModules());
   }
 
   /**
