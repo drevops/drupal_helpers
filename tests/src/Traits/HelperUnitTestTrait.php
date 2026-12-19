@@ -58,7 +58,12 @@ trait HelperUnitTestTrait {
 
     $this->translation = $this->createMock(TranslationInterface::class);
     $this->translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
-    $this->translation->method('selectPluralForm')->willReturnCallback(fn($count, string $translation): string => explode(PoItem::DELIMITER, $translation)[(int) $count === 1 ? 0 : 1]);
+
+    // Older cores pick the plural form in PluralTranslatableMarkup and do not
+    // declare selectPluralForm() on the interface.
+    if (method_exists(TranslationInterface::class, 'selectPluralForm')) {
+      $this->translation->method('selectPluralForm')->willReturnCallback(fn($count, string $translation): string => explode(PoItem::DELIMITER, $translation)[(int) $count === 1 ? 0 : 1]);
+    }
   }
 
   /**
