@@ -57,10 +57,10 @@ class AliasHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that the helper declares no required modules.
+   * Tests that requiredModules returns the path_alias module.
    */
   public function testRequiredModules(): void {
-    $this->assertEquals([], $this->aliasHelper->requiredModules());
+    $this->assertEquals(['path_alias'], $this->aliasHelper->requiredModules());
   }
 
   /**

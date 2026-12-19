@@ -11,6 +11,8 @@ use Drupal\user\UserInterface;
 
 /**
  * User helpers for deploy hooks.
+ *
+ * Requires the core 'user' module.
  */
 class User extends HelperBase {
 
@@ -20,6 +22,13 @@ class User extends HelperBase {
     protected PasswordGeneratorInterface $passwordGenerator,
   ) {
     parent::__construct($entity_type_manager, $reporter);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function requiredModules(): array {
+    return ['user'];
   }
 
   /**
