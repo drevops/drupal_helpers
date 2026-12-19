@@ -465,6 +465,7 @@ class TermHelperTest extends KernelTestBase {
     $this->assertSame($expected, $php);
 
     $this->termHelper->deleteAll('tags');
+    // phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
     $this->termHelper->createTree('tags', eval('return ' . $php . ';'));
 
     $this->assertSame($tree, $this->termHelper->exportTree('tags'));

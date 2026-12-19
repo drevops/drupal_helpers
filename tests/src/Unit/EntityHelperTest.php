@@ -164,7 +164,7 @@ class EntityHelperTest extends TestCase {
   /**
    * Tests that deleteAll() counts entities that no longer load as skipped.
    */
-  public function testDeleteAllSkipsUnloadable(): void {
+  public function testDeleteAllSkipsMissingEntities(): void {
     $entity = $this->createMock(EntityInterface::class);
     $entity->expects($this->once())->method('delete');
 

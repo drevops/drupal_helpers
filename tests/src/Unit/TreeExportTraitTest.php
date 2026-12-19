@@ -87,6 +87,7 @@ class TreeExportTraitTest extends TestCase {
     $php = $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_PHP);
 
     $this->assertIsString($php);
+    // phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
     $this->assertSame($tree, eval('return ' . $php . ';'));
   }
 
@@ -129,6 +130,7 @@ class TreeExportTraitTest extends TestCase {
 
     $yaml = $this->helper->doFormatTree($tree, TreeExportTraitTestHelper::FORMAT_YAML);
 
+    $this->assertIsString($yaml);
     $this->assertSame($tree, Yaml::decode($yaml));
   }
 

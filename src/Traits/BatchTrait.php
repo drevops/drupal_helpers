@@ -147,9 +147,7 @@ trait BatchTrait {
       return NULL;
     }
 
-    if (!isset($this->sandbox[self::BATCH_STATES][$slot])) {
-      $this->sandbox[self::BATCH_STATES][$slot] = $this->batchInitState($items, $label);
-    }
+    $this->sandbox[self::BATCH_STATES][$slot] ??= $this->batchInitState($items, $label);
 
     $state = &$this->sandbox[self::BATCH_STATES][$slot];
 

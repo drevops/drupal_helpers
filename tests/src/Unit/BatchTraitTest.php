@@ -183,17 +183,17 @@ class BatchTraitTest extends TestCase {
     $this->helper->setSandbox($sandbox);
     $this->helper->setBatchSize($batch_size);
 
-    $processed = [];
-    $callback = function ($item) use (&$processed): void {
-      $processed[] = $item;
+    $processed = new BatchTraitTestRecorder();
+    $callback = function ($item) use ($processed): void {
+      $processed->add($item);
     };
 
     $this->invocation($sandbox, fn(): ?string => $this->helper->batch(['a', 'b'], $callback));
-    $this->assertSame(['a'], $processed);
+    $this->assertSame(['a'], $processed->items());
     $this->assertSame(0.5, $sandbox['#finished']);
 
     $result = $this->invocation($sandbox, fn(): ?string => $this->helper->batch(['a', 'b'], $callback));
-    $this->assertSame(['a', 'b'], $processed);
+    $this->assertSame(['a', 'b'], $processed->items());
     $this->assertSame('Processed 2 items.', $result);
   }
 
@@ -275,9 +275,9 @@ class BatchTraitTest extends TestCase {
     $this->helper->setSandbox($sandbox);
     $this->helper->setBatchSize(2);
 
-    $processed = [];
-    $callback = function ($item) use (&$processed): void {
-      $processed[] = $item;
+    $processed = new BatchTraitTestRecorder();
+    $callback = function ($item) use ($processed): void {
+      $processed->add($item);
     };
 
     $statuses = [];
@@ -295,15 +295,15 @@ class BatchTraitTest extends TestCase {
     };
 
     $this->assertSame([NULL, NULL], $this->invocation($sandbox, $hook));
-    $this->assertSame([1, 2], $processed);
+    $this->assertSame([1, 2], $processed->items());
     $this->assertEqualsWithDelta(1 / 3, $sandbox['#finished'], 0.001);
 
     $this->assertSame(['Processed 3 numbers.', NULL], $this->invocation($sandbox, $hook));
-    $this->assertSame([1, 2, 3, 'x', 'y'], $processed);
+    $this->assertSame([1, 2, 3, 'x', 'y'], $processed->items());
     $this->assertSame(0.75, $sandbox['#finished']);
 
     $this->assertSame(['Processed 3 numbers.', 'Processed 4 letters.'], $this->invocation($sandbox, $hook));
-    $this->assertSame([1, 2, 3, 'x', 'y', 'z', 'w'], $processed);
+    $this->assertSame([1, 2, 3, 'x', 'y', 'z', 'w'], $processed->items());
     $this->assertSame(1.0, $sandbox['#finished']);
 
     $this->assertSame(['Processed 3 numbers.', 'Processed 4 letters.'], $statuses);
@@ -319,24 +319,24 @@ class BatchTraitTest extends TestCase {
     $this->helper->setSandbox($sandbox);
     $this->helper->setBatchSize(1);
 
-    $second = [];
-    $hook = function () use (&$second): array {
+    $second = new BatchTraitTestRecorder();
+    $hook = function () use ($second): array {
       return [
         $this->helper->batch(['a', 'b'], function (): void {
         }, 'first'),
-        $this->helper->batch(['c'], function ($item) use (&$second): void {
-          $second[] = $item;
+        $this->helper->batch(['c'], function ($item) use ($second): void {
+          $second->add($item);
         }, 'second'),
       ];
     };
 
     $this->assertSame([NULL, NULL], $this->invocation($sandbox, $hook));
-    $this->assertSame([], $second);
+    $this->assertSame([], $second->items());
     $this->assertArrayNotHasKey(1, $sandbox['_drupal_helpers_batches']);
     $this->assertSame(0.25, $sandbox['#finished']);
 
     $this->assertSame(['Processed 2 first.', 'Processed 1 second.'], $this->invocation($sandbox, $hook));
-    $this->assertSame(['c'], $second);
+    $this->assertSame(['c'], $second->items());
     $this->assertSame(1.0, $sandbox['#finished']);
   }
 
@@ -408,14 +408,14 @@ class BatchTraitTest extends TestCase {
     $this->assertFalse($this->helper->doBatchNeedsItems(), 'The second call waits for the first.');
 
     $this->helper->batch(['c'], $callback);
-    unset($sandbox['#finished']);
+    $this->endInvocation($sandbox);
     $this->assertFalse($this->helper->doBatchNeedsItems(), 'The first call has started.');
 
     $this->helper->batch(['a', 'b'], $callback);
     $this->assertTrue($this->helper->doBatchNeedsItems(), 'The second call starts once the first has finished.');
 
     $this->helper->batch(['c'], $callback);
-    unset($sandbox['#finished']);
+    $this->endInvocation($sandbox);
     $this->assertFalse($this->helper->doBatchNeedsItems(), 'The first call has finished.');
   }
 
@@ -841,9 +841,19 @@ class BatchTraitTest extends TestCase {
    *   The hook return value.
    */
   protected function invocation(array &$sandbox, callable $hook): mixed {
-    unset($sandbox['#finished']);
+    $this->endInvocation($sandbox);
 
     return $hook();
+  }
+
+  /**
+   * Remove '#finished' from the sandbox, as a runner does between invocations.
+   *
+   * @param array $sandbox
+   *   The sandbox (by reference).
+   */
+  protected function endInvocation(array &$sandbox): void {
+    unset($sandbox['#finished']);
   }
 
   /**
@@ -943,6 +953,38 @@ class BatchTraitTestHelper {
    */
   protected function getReporter(): Reporter {
     return $this->reporter;
+  }
+
+}
+
+/**
+ * Records the items a batch callback receives.
+ */
+class BatchTraitTestRecorder {
+
+  /**
+   * The recorded items, in order.
+   */
+  protected array $items = [];
+
+  /**
+   * Record an item.
+   *
+   * @param mixed $item
+   *   The item.
+   */
+  public function add(mixed $item): void {
+    $this->items[] = $item;
+  }
+
+  /**
+   * Get the recorded items.
+   *
+   * @return array
+   *   The recorded items, in order.
+   */
+  public function items(): array {
+    return $this->items;
   }
 
 }

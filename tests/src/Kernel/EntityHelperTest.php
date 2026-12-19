@@ -310,7 +310,7 @@ class EntityHelperTest extends KernelTestBase {
 
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache();
-    $this->assertSame([0, 1], array_map('intval', array_keys($storage->loadMultiple())));
+    $this->assertSame([0, 1], array_map(intval(...), array_keys($storage->loadMultiple())));
   }
 
   /**
@@ -364,7 +364,7 @@ class EntityHelperTest extends KernelTestBase {
     $this->assertSame('Processed 4 node entities, 2 failed.', $result);
     $this->assertSame(2, $this->batchInvocations);
     $this->assertSame(['Article 0', 'Article 2'], $processed);
-    $this->assertSame([2, 4], array_map('intval', array_column($errors, 'item')));
+    $this->assertSame([2, 4], array_map(intval(...), array_column($errors, 'item')));
     $this->assertSame(['cannot process Article 1', 'cannot process Article 3'], array_column($errors, 'message'));
     $this->assertSame(['2 failed - 2: cannot process Article 1; 4: cannot process Article 3'], $this->messengerMessages('warning'));
   }

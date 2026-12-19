@@ -7,7 +7,7 @@ namespace Drupal\drupal_helpers\Traits;
 use Drupal\Component\Serialization\Yaml;
 
 /**
- * Format exported tree structures as an array, or as ready-to-paste PHP or YAML.
+ * Format exported trees as an array, or as ready-to-paste PHP or YAML.
  */
 trait TreeExportTrait {
 
@@ -59,8 +59,8 @@ trait TreeExportTrait {
    *
    * @return string
    *   PHP array literal with 2-space indentation and trailing commas. A key is
-   *   written only when PHP would not assign the same key to an unkeyed value,
-   *   so the literal evaluates to the same array.
+   *   written only when PHP would not assign it to a value listed without
+   *   one, so the literal evaluates to the same array.
    */
   protected function renderPhp(array $tree, int $depth = 0): string {
     if ($tree === []) {
@@ -69,8 +69,9 @@ trait TreeExportTrait {
 
     $indent = str_repeat('  ', $depth + 1);
     $lines = [];
-    // PHP assigns the first unkeyed value 0, and each later one the highest
-    // integer key so far plus 1, which can be negative.
+    // PHP gives a value listed without a key the key 0 when it comes first,
+    // and otherwise the highest integer key so far plus 1, which can be
+    // negative.
     $next_index = NULL;
 
     foreach ($tree as $key => $value) {

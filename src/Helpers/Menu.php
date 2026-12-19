@@ -47,10 +47,6 @@ class Menu extends HelperBase {
    *   strings or arrays with 'path' and optional 'children', plus any
    *   extra fields for the menu link entity. Extra 'weight' and 'expanded'
    *   values replace the ones derived from the tree.
-   *
-   * @throws \InvalidArgumentException
-   *   When a link sets 'title', 'link', 'menu_name' or 'parent' as an extra
-   *   field; the tree defines these.
    * @param string $mode
    *   Reconciliation mode, matching links by title within their parent:
    *   self::MODE_SAFE (default) creates missing links and leaves existing ones
@@ -60,6 +56,10 @@ class Menu extends HelperBase {
    *
    * @return \Drupal\menu_link_content\MenuLinkContentInterface[]
    *   Array of created, updated or preserved menu link entities.
+   *
+   * @throws \InvalidArgumentException
+   *   When a link sets 'title', 'link', 'menu_name' or 'parent' as an extra
+   *   field; the tree defines these.
    */
   public function createTree(string $menu_name, array $tree, string $mode = self::MODE_SAFE): array {
     $this->assertMode($mode);
