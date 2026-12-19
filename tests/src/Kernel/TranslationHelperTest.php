@@ -107,7 +107,7 @@ class TranslationHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests that set() separates translations of one source by context.
+   * Tests that set() separates translations of 1 source by context.
    */
   public function testSetKeepsContextsSeparate(): void {
     $this->translationHelper->set('fr', 'May', 'Mai', 'Long month name');
@@ -121,7 +121,6 @@ class TranslationHelperTest extends KernelTestBase {
     $this->assertSame('Mai', $month->translation);
     $this->assertSame('Peut', $uncertainty->translation);
 
-    // Two distinct source strings exist for the same source text.
     $this->assertCount(2, $this->storage->getStrings(['source' => 'May']));
   }
 

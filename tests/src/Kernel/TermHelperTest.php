@@ -37,8 +37,8 @@ class TermHelperTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('user');
 
-    $vocab_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
-    $vocab_storage->create([
+    $vocabulary_storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_vocabulary');
+    $vocabulary_storage->create([
       'vid' => 'tags',
       'name' => 'Tags',
     ])->save();
@@ -121,14 +121,13 @@ class TermHelperTest extends KernelTestBase {
   public function testCreateTreeSafeDoesNotReorder(): void {
     $this->termHelper->createTree('tags', ['News', 'Events', 'Blog']);
 
-    // Safe mode with a different order does not reorder existing terms.
     $this->termHelper->createTree('tags', ['Blog', 'News', 'Events']);
 
     $this->assertSame(['News', 'Events', 'Blog'], $this->termHelper->exportTree('tags'));
   }
 
   /**
-   * Tests that a repeated name under the same parent reuses one term.
+   * Tests that a repeated name under the same parent reuses 1 term.
    */
   public function testCreateTreeReusesRepeatedName(): void {
     $this->termHelper->createTree('tags', ['News', 'News']);
@@ -150,7 +149,6 @@ class TermHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $generals = $storage->loadByProperties(['vid' => 'tags', 'name' => 'General']);
 
-    // Matching is scoped by parent, not name alone: one 'General' per parent.
     $this->assertCount(2, $generals);
 
     $finance = $this->termHelper->find('Finance', 'tags');
@@ -164,7 +162,7 @@ class TermHelperTest extends KernelTestBase {
     sort($expected);
     $this->assertSame($expected, $parent_ids);
 
-    // Re-running in safe mode keeps them distinct rather than collapsing them.
+    // Re-running in safe mode keeps both terms distinct.
     $this->termHelper->createTree('tags', $tree);
     $storage->resetCache();
     $this->assertCount(2, $storage->loadByProperties(['vid' => 'tags', 'name' => 'General']));
@@ -210,7 +208,6 @@ class TermHelperTest extends KernelTestBase {
     $this->termHelper->createTree('tags', ['Finance' => ['Budgets', 'Grants']]);
     $ids_before = $this->termIdsByName('tags');
 
-    // Re-apply with a reordered child list under the same parent.
     $this->termHelper->createTree('tags', ['Finance' => ['Grants', 'Budgets']], Term::MODE_UPDATE);
 
     $this->assertSame(['Finance' => ['Grants', 'Budgets']], $this->termHelper->exportTree('tags'));
@@ -272,6 +269,7 @@ class TermHelperTest extends KernelTestBase {
    */
   public function testCreateTreeInvalidModeThrows(): void {
     $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Unsupported tree sync mode "bogus"');
 
     $this->termHelper->createTree('tags', ['News'], 'bogus');
   }
@@ -282,7 +280,6 @@ class TermHelperTest extends KernelTestBase {
   public function testCreateTreePreserveExistingWithChildren(): void {
     $this->termHelper->createTree('tags', ['Finance' => ['Budgets']]);
 
-    // 'Finance' already exists; a second call adds children beneath it.
     $this->termHelper->createTree('tags', ['Finance' => ['Grants']]);
 
     $this->assertSame(['Finance' => ['Budgets', 'Grants']], $this->termHelper->exportTree('tags'));
@@ -346,7 +343,6 @@ class TermHelperTest extends KernelTestBase {
     $exported = $this->termHelper->exportTree('tags');
     $this->assertIsArray($exported);
 
-    // Wipe the vocabulary and rebuild it from the exported structure.
     $this->termHelper->deleteAll('tags');
     $this->termHelper->createTree('tags', $exported);
 

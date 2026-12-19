@@ -44,7 +44,7 @@ class DisplayHelperTest extends TestCase {
   /**
    * The Display helper under test.
    */
-  protected Display $display;
+  protected Display $displayHelper;
 
   /**
    * {@inheritdoc}
@@ -59,8 +59,8 @@ class DisplayHelperTest extends TestCase {
     $translation = $this->createMock(TranslationInterface::class);
     $translation->method('translateString')->willReturnCallback(fn($input): string => (string) $input->getUntranslatedString());
 
-    $this->display = new Display($this->entityDisplayRepository, $this->reporter);
-    $this->display->setStringTranslation($translation);
+    $this->displayHelper = new Display($this->entityDisplayRepository, $this->reporter);
+    $this->displayHelper->setStringTranslation($translation);
   }
 
   /**
@@ -79,7 +79,7 @@ class DisplayHelperTest extends TestCase {
       ->willReturn($form_display);
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->display->setFormComponent('node', 'article', 'default', 'field_subtitle', $options);
+    $result = $this->displayHelper->setFormComponent('node', 'article', 'default', 'field_subtitle', $options);
 
     $this->assertSame($form_display, $result);
   }
@@ -100,7 +100,7 @@ class DisplayHelperTest extends TestCase {
       ->willReturn($view_display);
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->display->setViewComponent('node', 'article', 'teaser', 'field_subtitle', $options);
+    $result = $this->displayHelper->setViewComponent('node', 'article', 'teaser', 'field_subtitle', $options);
 
     $this->assertSame($view_display, $result);
   }
@@ -119,7 +119,7 @@ class DisplayHelperTest extends TestCase {
       ->willReturn($form_display);
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->display->hideFormComponent('node', 'article', 'default', 'field_subtitle');
+    $result = $this->displayHelper->hideFormComponent('node', 'article', 'default', 'field_subtitle');
 
     $this->assertSame($form_display, $result);
   }
@@ -138,7 +138,7 @@ class DisplayHelperTest extends TestCase {
       ->willReturn($view_display);
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->display->hideViewComponent('node', 'article', 'teaser', 'field_subtitle');
+    $result = $this->displayHelper->hideViewComponent('node', 'article', 'teaser', 'field_subtitle');
 
     $this->assertSame($view_display, $result);
   }

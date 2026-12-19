@@ -155,8 +155,6 @@ class Alias extends HelperBase {
   /**
    * Rename the alias for a system path.
    *
-   * Locates the alias by its system path and replaces the alias string.
-   *
    * @code
    * Helper::alias()->updateByPath('/node/1', '/about-us');
    * @endcode
@@ -198,8 +196,6 @@ class Alias extends HelperBase {
 
   /**
    * Retarget an alias to a new system path.
-   *
-   * Locates the alias by its alias string and replaces the system path.
    *
    * @code
    * Helper::alias()->updateByAlias('/about-us', '/node/5');
@@ -310,9 +306,6 @@ class Alias extends HelperBase {
    *   return Helper::alias($sandbox)->importFromCsv('/path/to/aliases.csv');
    * }
    * @endcode
-   *
-   * Supports sandbox batching for large files when called via the facade
-   * with a sandbox reference.
    *
    * @param string $file_path
    *   Absolute path to the CSV file.

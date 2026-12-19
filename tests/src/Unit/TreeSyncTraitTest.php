@@ -61,6 +61,7 @@ class TreeSyncTraitTest extends TestCase {
   #[DataProvider('dataProviderAssertModeInvalid')]
   public function testAssertModeInvalid(string $mode): void {
     $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage(sprintf('Unsupported tree sync mode "%s"', $mode));
 
     $this->helper->doAssertMode($mode);
   }

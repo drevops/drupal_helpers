@@ -30,10 +30,9 @@ class Field extends HelperBase {
   /**
    * Create a field storage and instance on a bundle from a settings array.
    *
-   * The default widget and formatter for the field type are applied to the
-   * default form and view displays unless a 'widget' or 'formatter' override is
-   * given, so a single call yields an immediately usable field. Re-running with
-   * an instance that already exists is a safe no-op.
+   * The field type's default widget and formatter are applied to the default
+   * form and view displays unless a 'widget' or 'formatter' setting overrides
+   * them. An instance that already exists is returned unchanged.
    *
    * @code
    * Helper::field()->create('node', 'article', 'field_subtitle', [
@@ -97,9 +96,9 @@ class Field extends HelperBase {
   /**
    * Attach an existing field storage to one or more additional bundles.
    *
-   * Each bundle receives a field instance reusing the shared storage, with the
-   * field type's default widget and formatter wired onto its displays. Bundles
-   * that already have the instance are skipped.
+   * Each bundle gets a field instance on the shared storage, and the field
+   * type's default widget and formatter are set on its displays. Bundles that
+   * already have the instance are skipped.
    *
    * @code
    * Helper::field()->attachToBundles('field_subtitle', 'node', ['page', 'landing']);
@@ -152,8 +151,9 @@ class Field extends HelperBase {
     $field_storage = $field_storage_config_storage->load($field_name);
 
     if ($field_storage === NULL) {
-      // A storage config ID is "entity_type.field_name", so a bare field name
-      // misses above; fall back to matching it across entity types.
+      // A storage config ID is "entity_type.field_name", so load() finds
+      // nothing for a bare field name. Match the field name across entity
+      // types instead.
       $storages = $field_storage_config_storage->loadByProperties(['field_name' => $field_name]);
       if (empty($storages)) {
         $this->reporter->skipped($this->t('Field storage "@field" not found - skipped.', [

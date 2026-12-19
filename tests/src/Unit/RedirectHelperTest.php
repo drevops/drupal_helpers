@@ -100,7 +100,7 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
-   * Tests that the language flows into the lookup and the created entity.
+   * Tests that the language is passed to the lookup and the created entity.
    */
   public function testCreateWithLanguage(): void {
     $entity = $this->createMock(ContentEntityInterface::class);
@@ -153,15 +153,50 @@ class RedirectHelperTest extends TestCase {
   }
 
   /**
+   * Data provider for testParseStatusCode().
+   *
+   * @return array<string, array{string, int}>
+   *   Raw value and expected parsed status code.
+   */
+  public static function dataProviderParseStatusCode(): array {
+    return [
+      'empty defaults to 301' => ['', 301],
+      'moved permanently' => ['301', 301],
+      'found' => ['302', 302],
+      'permanent redirect' => ['308', 308],
+      'lower bound' => ['300', 300],
+      'upper bound' => ['399', 399],
+      'surrounding whitespace' => ['  302  ', 302],
+    ];
+  }
+
+  /**
    * Tests status code parsing rejects non-3xx values.
    *
    * @dataProvider dataProviderParseStatusCodeInvalid
    */
   #[DataProvider('dataProviderParseStatusCodeInvalid')]
-  public function testParseStatusCodeInvalid(string $value): void {
+  public function testParseStatusCodeInvalid(string $value, string $message): void {
     $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage($message);
 
     $this->invoke('parseStatusCode', $value);
+  }
+
+  /**
+   * Data provider for testParseStatusCodeInvalid().
+   *
+   * @return array<string, array{string, string}>
+   *   Raw value that is not a valid 3xx status code and the expected message.
+   */
+  public static function dataProviderParseStatusCodeInvalid(): array {
+    return [
+      'letters' => ['abc', 'invalid status code "abc"'],
+      'not found' => ['404', 'status code "404" is out of the 3xx range'],
+      'ok' => ['200', 'status code "200" is out of the 3xx range'],
+      'digit and letters' => ['2xx', 'invalid status code "2xx"'],
+      'negative' => ['-1', 'invalid status code "-1"'],
+    ];
   }
 
   /**
@@ -241,40 +276,6 @@ class RedirectHelperTest extends TestCase {
    */
   public function testSummarizeCsvTallyEmpty(): void {
     $this->assertSame('No changes.', $this->invoke('summarizeCsvTally'));
-  }
-
-  /**
-   * Data provider for testParseStatusCode().
-   *
-   * @return array<int, array{string, int}>
-   *   Raw value and expected parsed status code.
-   */
-  public static function dataProviderParseStatusCode(): array {
-    return [
-      ['', 301],
-      ['301', 301],
-      ['302', 302],
-      ['308', 308],
-      ['300', 300],
-      ['399', 399],
-      ['  302  ', 302],
-    ];
-  }
-
-  /**
-   * Data provider for testParseStatusCodeInvalid().
-   *
-   * @return array<int, array{string}>
-   *   Raw values that are not valid 3xx status codes.
-   */
-  public static function dataProviderParseStatusCodeInvalid(): array {
-    return [
-      ['abc'],
-      ['404'],
-      ['200'],
-      ['2xx'],
-      ['-1'],
-    ];
   }
 
   /**

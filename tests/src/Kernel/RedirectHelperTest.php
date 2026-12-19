@@ -81,7 +81,6 @@ class RedirectHelperTest extends KernelTestBase {
     /** @var \Drupal\redirect\Entity\Redirect $french */
     $this->assertEquals('fr', $french->get('language')->value);
 
-    // A same-source redirect in a different language is a separate entity.
     $german = $this->redirectHelper->create('old-page', '/neue', 301, TRUE, 'de');
     $this->assertInstanceOf(RedirectEntity::class, $german);
     $this->assertNotEquals($french->id(), $german->id());
@@ -89,7 +88,6 @@ class RedirectHelperTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
     $this->assertCount(2, $storage->loadByProperties(['redirect_source__path' => 'old-page']));
 
-    // Re-creating the same language skips.
     $again = $this->redirectHelper->create('old-page', '/nouvelle', 301, TRUE, 'fr');
     $this->assertInstanceOf(RedirectEntity::class, $again);
     $this->assertEquals($french->id(), $again->id());
@@ -173,7 +171,7 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests deleting a non-existent source returns zero.
+   * Tests deleting a non-existent source returns 0.
    */
   public function testDeleteBySourceNotFound(): void {
     $count = $this->redirectHelper->deleteBySource('nonexistent-path');
@@ -268,9 +266,12 @@ class RedirectHelperTest extends KernelTestBase {
    * Tests exporting to an unwritable location throws an exception.
    */
   public function testExportToCsvUnwritable(): void {
-    $this->expectException(\RuntimeException::class);
+    $file_path = '/nonexistent-directory-' . uniqid() . '/redirects.csv';
 
-    $this->redirectHelper->exportToCsv('/nonexistent-directory-' . uniqid() . '/redirects.csv');
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot write CSV file: ' . $file_path);
+
+    $this->redirectHelper->exportToCsv($file_path);
   }
 
   /**
@@ -411,7 +412,7 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests the created / updated / skipped / failed summary in one import.
+   * Tests the created / updated / skipped / failed summary in 1 import.
    */
   public function testImportSummaryTallies(): void {
     $this->redirectHelper->create('existing-1', '/old', 301);
@@ -464,6 +465,7 @@ class RedirectHelperTest extends KernelTestBase {
    */
   public function testImportFromCsvMissingFile(): void {
     $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot read CSV file: /nonexistent/path/to/file.csv');
 
     $this->redirectHelper->importFromCsv('/nonexistent/path/to/file.csv');
   }
@@ -563,42 +565,34 @@ class RedirectHelperTest extends KernelTestBase {
    * Tests path to URI conversion indirectly via create().
    */
   public function testPathToUri(): void {
-    // Internal path without leading slash gets prefixed.
     $redirect = $this->redirectHelper->create('source-one', 'target-page', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('internal:/target-page', $redirect->get('redirect_redirect')->uri);
 
-    // Internal path with leading slash.
     $redirect = $this->redirectHelper->create('source-two', '/target-page', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('internal:/target-page', $redirect->get('redirect_redirect')->uri);
 
-    // External URL passes through unchanged.
     $redirect = $this->redirectHelper->create('source-three', 'https://example.com', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('https://example.com', $redirect->get('redirect_redirect')->uri);
 
-    // Already-prefixed URI passes through unchanged.
     $redirect = $this->redirectHelper->create('source-four', 'internal:/already-prefixed', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('internal:/already-prefixed', $redirect->get('redirect_redirect')->uri);
 
-    // Entity URI passes through unchanged.
     $redirect = $this->redirectHelper->create('source-five', 'entity:node/1', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('entity:node/1', $redirect->get('redirect_redirect')->uri);
 
-    // Route URI passes through unchanged.
     $redirect = $this->redirectHelper->create('source-six', 'route:<front>', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
 
-    // Front page placeholder maps to its route URI.
     $redirect = $this->redirectHelper->create('source-seven', '<front>', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('route:<front>', $redirect->get('redirect_redirect')->uri);
 
-    // Any other scheme passes through unchanged.
     $redirect = $this->redirectHelper->create('source-eight', 'mailto:info@example.com', 301, FALSE);
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('mailto:info@example.com', $redirect->get('redirect_redirect')->uri);
@@ -624,7 +618,7 @@ class RedirectHelperTest extends KernelTestBase {
    * A normalized, source-sorted snapshot of every stored redirect.
    *
    * @return array<int, array<string, int|string>>
-   *   One record per redirect with source, uri, status_code and language.
+   *   1 record per redirect with source, uri, status_code and language.
    */
   protected function snapshotRedirects(): array {
     $storage = $this->container->get('entity_type.manager')->getStorage('redirect');

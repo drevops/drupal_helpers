@@ -105,7 +105,6 @@ trait BatchTrait {
    *   Status message when finished, or NULL while in progress.
    */
   public function batch(array $items, callable $callback, string $label = 'items', bool $continue_on_error = FALSE, ?string $status = Reporter::PROCESSED): ?string {
-    // Non-sandbox mode: process all items at once.
     if ($this->sandbox === NULL) {
       if (empty($items)) {
         $message = $this->t('No @label to process.', ['@label' => $label]);
@@ -125,7 +124,6 @@ trait BatchTrait {
       return $this->batchFinish($label, $total, $errors, $status);
     }
 
-    // Sandbox mode: process items in batches.
     if (!isset($this->sandbox['items'])) {
       $this->sandbox['items'] = array_values($items);
       $this->sandbox['total'] = count($this->sandbox['items']);
@@ -195,8 +193,8 @@ trait BatchTrait {
   /**
    * Process the results of an entity query with optional sandbox batching.
    *
-   * The query is executed once - its IDs are stashed in the sandbox - and each
-   * matched entity is loaded and passed to the callback.
+   * The query runs once and its IDs are stored in the sandbox. Each matched
+   * entity is loaded and passed to the callback.
    *
    * @param \Drupal\Core\Entity\Query\QueryInterface $query
    *   The entity query selecting the entities to process.

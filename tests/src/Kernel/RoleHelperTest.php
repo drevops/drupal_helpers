@@ -117,7 +117,7 @@ class RoleHelperTest extends KernelTestBase {
       $this->assertStringContainsString('Unknown permission(s): not a real permission', $exception->getMessage());
     }
 
-    // The valid permission in the same call must not leak in either.
+    // The valid permission from the same call is not persisted either.
     $reloaded = $this->loadRole('editor');
     $this->assertFalse($reloaded->hasPermission('administer users'));
     $this->assertFalse($reloaded->hasPermission('not a real permission'));

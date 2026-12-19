@@ -11,17 +11,12 @@ use Drupal\Core\Messenger\MessengerInterface;
 /**
  * Accumulates operation results for a single deploy hook run.
  *
- * Every helper receives the same shared instance, so all operations in a run
- * contribute to 1 tally. Helper::report() returns the tally as a deploy hook's
- * output string.
- *
- * Each recorded operation increments a per-status counter and is logged to the
- * dedicated 'drupal_helpers' channel. It is also added to the Messenger, which
- * renders it for both CLI (drush) and web (update.php) contexts.
+ * Each recorded operation increments a per-status counter, is logged and is
+ * added to the messenger.
  *
  * The counting status (created, updated, ...) and the message severity (status,
- * warning, error) are independent: a "skipped" operation whose target was
- * missing can still surface as a warning while counting under 'skipped'.
+ * warning, error) are independent. A skipped operation whose target was
+ * missing can surface as a warning and still count under 'skipped'.
  */
 class Reporter {
 
@@ -63,7 +58,7 @@ class Reporter {
   protected array $counts = [];
 
   /**
-   * Recorded messages in order, each as ['status' => ..., 'message' => ...].
+   * Recorded messages in order.
    *
    * @var array<int, array{status: string, message: string}>
    */
@@ -168,9 +163,6 @@ class Reporter {
   /**
    * Log and surface a message without counting it towards the tally.
    *
-   * Used for progress lines, such as a batch completion notice, that are not an
-   * operation in their own right.
-   *
    * @param string|\Stringable $message
    *   Message to surface.
    */
@@ -256,8 +248,8 @@ class Reporter {
    */
   protected function surface(string|\Stringable $message, string $severity): void {
     $text = (string) $message;
-    // Markup is preserved so the messenger renders it safely; any other
-    // Stringable is flattened to a plain string it can accept.
+    // Markup is passed unchanged so the messenger renders it safely. Any other
+    // Stringable is cast to a string, which the messenger accepts.
     $display = $message instanceof MarkupInterface ? $message : $text;
 
     if ($severity === self::SEVERITY_ERROR) {

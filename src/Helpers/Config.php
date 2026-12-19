@@ -21,8 +21,8 @@ class Config {
   /**
    * Sentinel marking an omitted expected value.
    *
-   * Lets a guarded write be told apart from an unconditional one even when the
-   * caller's expected value is NULL, since NULL is itself a valid config value.
+   * NULL is a valid config value, so it cannot mark an omitted $expected. A
+   * NULL $expected guards the write like any other value.
    */
   protected const NO_EXPECTED = '__drupal_helpers_no_expected__';
 
@@ -266,7 +266,6 @@ class Config {
     }
 
     if (is_scalar($value)) {
-      // Escape line breaks so the reporter's single-line summary stays intact.
       return str_replace(["\r\n", "\r", "\n"], '\n', (string) $value);
     }
 

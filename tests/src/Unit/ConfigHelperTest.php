@@ -76,7 +76,7 @@ class ConfigHelperTest extends TestCase {
 
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->createConfigHelper()->set('system.site', 'name', 'New');
+    $result = $this->createConfig()->set('system.site', 'name', 'New');
 
     $this->assertStringContainsString('Set', $result);
   }
@@ -93,7 +93,7 @@ class ConfigHelperTest extends TestCase {
 
     $this->messenger->expects($this->once())->method('addStatus');
 
-    $result = $this->createConfigHelper()->set('system.site', 'name', 'New', 'Old');
+    $result = $this->createConfig()->set('system.site', 'name', 'New', 'Old');
 
     $this->assertStringContainsString('Set', $result);
     $this->assertStringContainsString('system.site', $result);
@@ -112,7 +112,7 @@ class ConfigHelperTest extends TestCase {
     $this->messenger->expects($this->once())->method('addWarning');
     $this->messenger->expects($this->never())->method('addStatus');
 
-    $result = $this->createConfigHelper()->set('system.site', 'name', 'New', 'Expected');
+    $result = $this->createConfig()->set('system.site', 'name', 'New', 'Expected');
 
     $this->assertStringContainsString('Actual', $result);
     $this->assertStringContainsString('Expected', $result);
@@ -131,7 +131,7 @@ class ConfigHelperTest extends TestCase {
     $this->messenger->expects($this->once())->method('addStatus');
     $this->messenger->expects($this->never())->method('addWarning');
 
-    $result = $this->createConfigHelper()->set('system.site', 'name', 'New', 'Old');
+    $result = $this->createConfig()->set('system.site', 'name', 'New', 'Old');
 
     $this->assertStringContainsString('already set', $result);
   }
@@ -151,10 +151,9 @@ class ConfigHelperTest extends TestCase {
 
     $this->messenger->expects($this->once())->method('addWarning');
 
-    $result = $this->createConfigHelper()->set('config', 'key', '__value__', '__expected__');
+    $result = $this->createConfig()->set('config', 'key', '__value__', '__expected__');
 
     $this->assertStringContainsString($needle, $result);
-    // The summary must stay single-line regardless of the value's content.
     $this->assertStringNotContainsString("\n", $result);
   }
 
@@ -180,7 +179,7 @@ class ConfigHelperTest extends TestCase {
   /**
    * Build a Config helper with the mocked dependencies.
    */
-  protected function createConfigHelper(): Config {
+  protected function createConfig(): Config {
     $config = new Config($this->configFactory, $this->createMock(StorageInterface::class), $this->createMock(ModuleExtensionList::class), $this->reporter);
     $config->setStringTranslation($this->translation);
 

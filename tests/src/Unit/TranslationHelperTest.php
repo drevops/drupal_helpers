@@ -110,7 +110,6 @@ class TranslationHelperTest extends TestCase {
     $storage->method('findString')->willReturn($source);
     $storage->expects($this->never())->method('createString');
 
-    // No translation yet: findTranslation returns NULL.
     $storage->method('findTranslation')->willReturn(NULL);
 
     $created = $this->createMock(TranslationString::class);

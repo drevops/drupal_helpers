@@ -83,6 +83,7 @@ class TreeExportTraitTest extends TestCase {
    */
   public function testRenderTreeInvalidFormat(): void {
     $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Unsupported export format "xml".');
 
     $this->helper->doRenderTree(['News'], 'xml');
   }

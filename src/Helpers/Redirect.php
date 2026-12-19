@@ -34,9 +34,6 @@ class Redirect extends HelperBase {
   /**
    * Per-status counts for a non-sandbox CSV run, keyed by status.
    *
-   * Sandbox runs persist the equivalent tally in the sandbox instead, so a
-   * resumed batch still reports the whole run rather than the last chunk only.
-   *
    * @var array<string, int>
    */
   protected array $csvTally = [];
@@ -250,11 +247,13 @@ class Redirect extends HelperBase {
    * - Column 3: (optional) HTTP status code (default: 301)
    * - Column 4: (optional) Language code (default: all languages)
    *
-   * Each row is created, updated when a redirect for the same source and
-   * language already exists with a different target or status code, or skipped
-   * when it is unchanged. Malformed rows are reported with their line number
-   * and counted as failed while the rest of the import continues. The returned
-   * message summarizes the created / updated / skipped / failed tallies.
+   * Creates a redirect for each row, or updates the existing redirect for the
+   * same source and language when its target or status code differs. Unchanged
+   * rows are skipped.
+   *
+   * Malformed rows are reported with their line number and counted as failed,
+   * and the import continues. The returned message summarizes the created,
+   * updated, skipped and failed tallies.
    *
    * @code
    * Helper::redirect()->importFromCsv('/path/to/redirects.csv');
@@ -285,10 +284,10 @@ class Redirect extends HelperBase {
   /**
    * Delete redirects listed in a CSV file.
    *
-   * Reads the same CSV format as importFromCsv(), but only the source path and
-   * optional language columns are used to locate the redirects to delete. Rows
-   * with no matching redirect are skipped; malformed rows are reported with
-   * their line number and counted as failed while the rest continues.
+   * Reads the CSV format of importFromCsv() and uses only the source path and
+   * optional language columns to locate the redirects to delete. Rows with no
+   * matching redirect are skipped; malformed rows are reported with their line
+   * number and counted as failed, and the run continues.
    *
    * @code
    * Helper::redirect()->deleteFromCsv('/path/to/remove.csv');
@@ -680,8 +679,8 @@ class Redirect extends HelperBase {
   /**
    * Increment the current CSV run tally for a status.
    *
-   * The tally lives in the sandbox during a batched run so it survives resumed
-   * chunks, and on the helper instance for a non-batched run.
+   * A batched run stores the tally in the sandbox, so it persists across
+   * resumed chunks. A non-batched run stores it on the helper instance.
    *
    * @param string $status
    *   The status to increment (one of the SUMMARY_STATUSES).
@@ -700,7 +699,7 @@ class Redirect extends HelperBase {
   }
 
   /**
-   * Read the current CSV run tally, defaulting every known status to zero.
+   * Read the current CSV run tally, defaulting every known status to 0.
    *
    * @return array<string, int>
    *   The per-status counts, keyed by status.

@@ -203,7 +203,7 @@ class Menu extends HelperBase {
    * @return array<string, array<string, \Drupal\menu_link_content\MenuLinkContentInterface>>
    *   Links indexed as [parent plugin ID][title] => link, where the top level
    *   uses '' as the parent key. When several links share a title under the
-   *   same parent, the first loaded wins.
+   *   same parent, the index holds the first loaded.
    */
   protected function indexLinksByParent(string $menu_name): array {
     $storage = $this->entityTypeManager->getStorage('menu_link_content');
@@ -329,7 +329,7 @@ class Menu extends HelperBase {
   }
 
   /**
-   * Compare two menu links by weight, then by title.
+   * Compare 2 menu links by weight, then by title.
    *
    * @param \Drupal\menu_link_content\MenuLinkContentInterface $a
    *   First menu link.
