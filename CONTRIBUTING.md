@@ -2,11 +2,7 @@
 
 Thank you for considering a contribution to Drupal Helpers.
 
-This guide is for developers working on this extension. Follow it to report an issue, build a local Drupal site with the extension, check the coding standards and run the tests.
-
-## Reporting issues
-
-Use the [GitHub issue queue](https://github.com/drevops/drupal_helpers/issues) to report bugs and request features. Include reproduction steps and the Drupal and PHP versions you are running.
+This guide is for developers working on this extension. Follow it to build a local Drupal site with the extension, check the coding standards, run the tests and submit a change.
 
 ## Local development
 
@@ -17,7 +13,7 @@ Use the [GitHub issue queue](https://github.com/drevops/drupal_helpers/issues) t
    - Composer
    - Node.js 22.22.2 or later with npm, for the JavaScript tools that the build installs
    - [Ahoy](https://github.com/ahoy-cli/ahoy)
-2. Fork and clone this repository.
+2. Clone this repository.
 3. Build the site:
 
    ```bash
@@ -102,7 +98,7 @@ The build installs [`cweagans/composer-patches`](https://github.com/cweagans/com
 }
 ```
 
-A patch that no longer applies fails the build. `scripts/eddy-tooling` applies the patches declared for `drevops/eddy-tooling` when it installs the tooling into `vendor/`, so those patches stay out of the build.
+A patch that no longer applies fails the build. `scripts/eddy-tooling` applies the patches declared for `drevops/eddy-tooling` when it installs the tooling into `vendor/`, so those patches stay out of the build. Give each remote patch for `drevops/eddy-tooling` a `sha256` key with the checksum of the patch file, or `scripts/eddy-tooling` stops.
 
 `composer.json` ships with the extension, so a site that installs the extension with composer-patches 2.x applies the patches declared there too. That site has no `patches/` directory, so reference each patch in `composer.json` by a public URL.
 
@@ -273,16 +269,27 @@ php -d pcov.directory=.. vendor/bin/phpunit --group=wip
 php -d pcov.directory=.. vendor/bin/phpunit --filter=MyUnitTest::testSomething
 ```
 
-## Making changes
+## Submit a change
 
-1. Create a feature branch off `2.x`.
-2. Make changes in `src/` and cover them with tests in `tests/src/`.
-3. Regenerate the README API reference if helper docblocks changed: `php docs.php`.
-4. Check coding standards: `ahoy lint`.
-5. Run the tests: `ahoy test`.
-6. Open a pull request against the `2.x` branch and fill in the pull request template.
+To report a bug or suggest a feature, open an issue in the [issue queue](https://github.com/drevops/drupal_helpers/issues). Include the reproduction steps and your Drupal and PHP versions. Report a security vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
-Pull requests are tested against PHP 8.3-8.5 and Drupal 11-12 in CI.
+Every change comes with tests. A new feature adds tests that cover it, and a bug fix adds a test that fails without the fix.
+
+To submit a change:
+
+1. Fork the repository, or create a branch in it if you have write access.
+2. Make the change and add its tests.
+3. If the change edits helper docblocks, regenerate the README API reference with `php docs.php`.
+4. Check the coding standards with `ahoy lint`, and run the tests with `ahoy test`.
+5. Open a pull request against the default branch.
+   The pull request template starts the description with `Closes #`. Add the number of the issue that the change resolves.
+
+CI runs the `Test` workflow, `test.yml`, on the pull request. Its `Test` checks build the site on each Drupal major that the extension supports.
+The `Test` checks run the PHPUnit tests on that site.
+The `Lint` checks run the coding standards tools.
+A maintainer merges the pull request after every check passes and the review is done.
+
+The `Audit` workflow, `audit.yml`, scans the code of the pull request with CodeQL and Semgrep in its `Audit code with CodeQL and Semgrep` check.
 
 ## Update the scaffold
 
