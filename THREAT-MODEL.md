@@ -73,7 +73,12 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I12 The `audit-repository` job holds `id-token: write` and `security-events: write`, skips pull requests and runs only SHA-pinned actions, so it executes no repository code. Enforced: `.github/workflows/audit.yml` job `audit-repository`.
   - I13 The `audit-code` job runs on pull requests with `security-events: write` and executes no repository code: CodeQL uses `build-mode: none` and Semgrep runs in a digest-pinned image. A fork pull request gets a read-only token. Enforced: `.github/workflows/audit.yml` job `audit-code`.
   - I14 The `lint` job restores and saves the npm cache for CSpell only on push events, so a pull request can't seed a cache that a later run restores. Enforced: `.github/workflows/test.yml` step `Setup Node.js` `cache`.
-- sinks: `DEPLOY_SSH_KEY` on the runner, `git push` to Drupal.org, Renovate automerge of action updates, code scanning uploads
+  - I20 Renovate never merges action updates automatically in `deploy.yml` or `draft-release-notes.yml`, and proposes no major updates. Enforced: `renovate.json` `packageRules`.
+  - I21 `Assign author` skips pull requests opened by `renovate[bot]`, so a new digest of its action that no one reviewed never runs with `pull-requests: write`. Enforced: `.github/workflows/assign-author.yml` job `if`.
+  - I22 The default branch and the branch that `DEPLOY_BRANCH` names fail to deploy when both exist, so neither overwrites the other's destination. A P3 who pushes a branch with that name can block default-branch deploys until the branch is deleted. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote`.
+  - I23 `scripts/eddy-tooling` stops before Composer runs when `composer.dev.json` declares a remote tooling patch without a 64-hex `sha256` key. A `file://` patch counts as local. Enforced: `scripts/eddy-tooling` `unpinned_patches()`.
+- notes: Renovate's custom regex manager updates the digest-pinned Semgrep image in `audit.yml` and merges it automatically, and docker updates have a timestamp-optional release-age gate. The image runs in `audit-code` with no token and `persist-credentials: false`, so a compromised image can only change the SARIF upload.
+- sinks: `DEPLOY_SSH_KEY` on the runner, `git push` to Drupal.org, Renovate automerge of action and Semgrep image updates, code scanning uploads
 
 ## Global invariants
 - G1 The module exposes nothing to site visitors: it registers no routes, forms, permissions or plugins. Enforced: the absence of `*.routing.yml`, `*.permissions.yml` and `src/Form/`.

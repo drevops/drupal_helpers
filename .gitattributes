@@ -4,21 +4,29 @@ AGENTS.md          export-ignore
 CLAUDE.md          export-ignore
 .claude            export-ignore
 .ahoy.yml          export-ignore
-.cspell-project-words.txt export-ignore
-.cspell.json       export-ignore
 .editorconfig      export-ignore
 .gitattributes     export-ignore
 .github            export-ignore
 .gitignore         export-ignore
+/LICENSE           export-ignore
+CONTRIBUTING.md    export-ignore
+SECURITY.md        export-ignore
+docs.php           export-ignore
+logo.png           export-ignore
+renovate.json      export-ignore
+scripts            export-ignore
+tests              export-ignore
+
+# Files that a new project doesn't have, such as a tool configuration that
+# the project ejects from the tooling. Each entry keeps the file out of the
+# archive once the project adds it.
+.cspell-project-words.txt export-ignore
+.cspell.json       export-ignore
 .npmrc             export-ignore
 .skip_npm_build    export-ignore
 .twig-cs-fixer.php export-ignore
-CONTRIBUTING.md    export-ignore
-SECURITY.md        export-ignore
 THREAT-MODEL.md    export-ignore
 composer.dev.json  export-ignore
-docs.php           export-ignore
-logo.png           export-ignore
 package-lock.json  export-ignore
 package.json       export-ignore
 patches            export-ignore
@@ -27,6 +35,3 @@ phpstan-baseline.neon export-ignore
 phpstan.neon       export-ignore
 phpunit.xml        export-ignore
 rector.php         export-ignore
-renovate.json      export-ignore
-scripts            export-ignore
-tests              export-ignore
