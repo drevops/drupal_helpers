@@ -25,11 +25,11 @@ jobs:
     # A version tag deploys through the 'release' environment, so it waits for
     # its required reviewers. The default branch and the '.x' branches deploy
     # through 'canary', which has none. Both environments hold the deploy
-    # secrets and allow only the default branch, so a pull request job can't
-    # read them. A 'workflow_run' job always has the default branch as its
-    # ref, so the expression picks the environment from the tested ref. A
-    # version tag with a suffix holds a '-', so a tag such as '1.2.3-rc.x'
-    # still takes 'release'.
+    # secrets and allow only the default branch and the major branches, so a
+    # pull request job can't read them. A 'workflow_run' job always has the
+    # default branch as its ref, so the expression picks the environment from
+    # the tested ref. A version tag with a suffix holds a '-', so a tag such
+    # as '1.2.3-rc.x' still takes 'release'.
     environment: >-
       ${{ github.event.workflow_run.head_branch != github.event.repository.default_branch
       && !(endsWith(github.event.workflow_run.head_branch, '.x') && !contains(github.event.workflow_run.head_branch, '-'))
@@ -53,6 +53,7 @@ jobs:
       DEPLOY_USER_EMAIL: ${{ secrets.DEPLOY_USER_EMAIL }}
       DEPLOY_REMOTE: ${{ secrets.DEPLOY_REMOTE }}
       DEPLOY_PROCEED: ${{ vars.DEPLOY_PROCEED || secrets.DEPLOY_PROCEED }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
 
     # Deployment is optional, so its steps run only when DEPLOY_REMOTE is set.
     steps:
@@ -75,7 +76,7 @@ jobs:
         with:
           # `workflow_run` resolves refs against the default branch, so the
           # tested commit is named explicitly.
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -104,7 +105,6 @@ jobs:
           DEPLOY_SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # The checkout keeps no credentials, and a private repository needs
@@ -155,7 +155,16 @@ jobs:
           fi
 
           # Several branches deploy, so a shared destination branch would let
-          # each one replace the others' code.
+          # each one replace the others' code. The runs of the default branch
+          # and of the branch that DEPLOY_BRANCH names both fail on a collision.
+          if [ -n "${DEPLOY_BRANCH}" ] && [ "${DEPLOY_BRANCH}" != "${DEFAULT_BRANCH}" ] && git show-ref --verify --quiet "refs/remotes/origin/${DEPLOY_BRANCH}"; then
+            if [ "${HEAD_BRANCH}" = "${DEFAULT_BRANCH}" ] || [ "${HEAD_BRANCH}" = "${DEPLOY_BRANCH}" ]; then
+              echo "::error::DEPLOY_BRANCH sends the default branch '${DEFAULT_BRANCH}' to '${DEPLOY_BRANCH}', which is also a branch of this repository that deploys to its own name, so the 2 branches would replace each other's code there."
+              echo "Set DEPLOY_BRANCH to a name that no other branch of this repository has, or remove it."
+              exit 1
+            fi
+          fi
+
           if [ "${HEAD_BRANCH}" != "${DEFAULT_BRANCH}" ]; then
             DEPLOY_BRANCH=''
           fi
