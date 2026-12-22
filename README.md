@@ -15,6 +15,7 @@
 ![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-orange.svg)
 ![Renovate](https://img.shields.io/badge/renovate-enabled-green?logo=renovatebot)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/drevops/drupal_helpers/badge)](https://scorecard.dev/viewer/?uri=github.com/drevops/drupal_helpers)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18516/badge)](https://www.bestpractices.dev/projects/18516)
 
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
