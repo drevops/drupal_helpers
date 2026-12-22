@@ -6,7 +6,7 @@ Drupal Helpers is a Drupal module that ships helper services and a static `Helpe
 Site developers call it from their own modules' deploy, post-update and update hooks, run through `drush deploy` or `update.php`.
 It adds no routes, forms, permissions or plugins, so site visitors and editors never reach it directly.
 The GitHub repository mirrors the code to Drupal.org through `.github/workflows/deploy.yml`.
-`tests/`, `scripts/`, `.github/` and the agent files don't ship: `.gitattributes` export-ignores them.
+`tests/`, `scripts/` (including the `scripts/docs.php` README generator), `.github/` and the agent files don't ship: `.gitattributes` export-ignores them.
 
 ## Principals
 - P1 Content in the database: term names, menu link titles, aliases and redirects that editors created before a deploy (assumed). Controls: values that helpers read back, such as in tree export and sync. Trusted for: nothing.
