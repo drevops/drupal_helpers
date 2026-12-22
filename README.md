@@ -4,6 +4,7 @@
 </div>
 
 <h1 align="center">Drupal Helpers</h1>
+<h3 align="center">Write less Drupal code</h3>
 
 <div align="center">
 
