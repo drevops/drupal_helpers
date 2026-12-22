@@ -155,7 +155,7 @@ The following tools check the codebase. The `drevops/eddy-tooling` package suppl
 - Drupal Rector finds deprecated PHP code and fixes it.
 - Twig CS Fixer checks Twig templates.
 - CSpell checks the spelling.
-- `php docs.php --fail-on-change` checks that the README API reference is up to date.
+- `php scripts/docs.php --fail-on-change` checks that the README API reference is up to date.
 
 To change a configuration file, copy the tooling's version into the project root, edit the copy, then run the build again:
 
@@ -178,7 +178,7 @@ To fix the issues that have an automatic fix, run the fixers:
 ahoy lint-fix
 ```
 
-Regenerate the README API reference with `php docs.php` after changing helper docblocks.
+Regenerate the README API reference with `php scripts/docs.php` after changing helper docblocks.
 
 ### PHPStan baseline
 
@@ -279,7 +279,7 @@ To submit a change:
 
 1. Fork the repository, or create a branch in it if you have write access.
 2. Make the change and add its tests.
-3. If the change edits helper docblocks, regenerate the README API reference with `php docs.php`.
+3. If the change edits helper docblocks, regenerate the README API reference with `php scripts/docs.php`.
 4. Check the coding standards with `ahoy lint`, and run the tests with `ahoy test`.
 5. Open a pull request against the default branch.
    The pull request template starts the description with `Closes #`. Add the number of the issue that the change resolves.
