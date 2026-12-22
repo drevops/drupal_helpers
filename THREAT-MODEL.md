@@ -57,7 +57,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Traits/CsvBatchTrait.php` `batchCsv()`, and each `$this->t()` call in `src/Helpers/Redirect.php` and `src/Helpers/Alias.php`.
   - I18 A CSV redirect row saves only with status code 301, 302, 303, 307 or 308. Enforced: `src/Helpers/Redirect.php` `parseStatusCode()`.
   - I25 A CSV redirect row saves only when its target builds into a URL. A `javascript:` or `data:` target, or a route that doesn't exist, fails the row. Enforced: `src/Helpers/Redirect.php` `targetUri()`, called from `upsert()`.
-  - I26 A CSV export prefixes `'` to each cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or `'`, so a P1 value reaches a spreadsheet as text. A CSV import removes that prefix. Enforced: `src/Traits/CsvBatchTrait.php` `escapeCsvCell()` and `unescapeCsvCell()`.
+  - I26 A CSV export prefixes `'` to each cell whose first character after leading spaces and newlines is `=`, `+`, `-`, `@`, a tab, a carriage return or `'`, so a P1 value reaches a spreadsheet as text. A CSV import removes that prefix. Enforced: `src/Traits/CsvBatchTrait.php` `escapeCsvCell()` and `unescapeCsvCell()`.
 - sinks: redirect and path alias entity saves and deletes, the export file writes to a path P2 names
   - `Redirect::deleteFromCsv()` and `Alias::deleteFromCsv()` match by path and language. An empty language column matches `und` only.
   - `Alias::importFromCsv()` renames the existing alias of each path and language the CSV names. It fails a row whose alias another path already uses.

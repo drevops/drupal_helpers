@@ -159,8 +159,9 @@ trait CsvBatchTrait {
   /**
    * Escape a cell that a spreadsheet would read as a formula.
    *
-   * A cell that starts with a formula character or with a single quote gets
-   * a leading single quote, which unescapeCsvCell() removes.
+   * A cell whose first character after any leading spaces and newlines is a
+   * formula character or a single quote gets a leading single quote, which
+   * unescapeCsvCell() removes.
    *
    * @param string $value
    *   The cell value.
@@ -169,15 +170,15 @@ trait CsvBatchTrait {
    *   The escaped cell value.
    */
   protected function escapeCsvCell(string $value): string {
-    return in_array(substr($value, 0, 1), [...self::CSV_FORMULA_PREFIXES, "'"], TRUE) ? "'" . $value : $value;
+    return $this->startsWithCsvFormula($value) ? "'" . $value : $value;
   }
 
   /**
    * Reverse escapeCsvCell().
    *
-   * Removes a leading single quote only when a formula character or another
-   * single quote follows it, so other values that start with a single quote
-   * read unchanged.
+   * Removes a leading single quote only when the rest of the cell is a value
+   * that escapeCsvCell() escapes, so other values that start with a single
+   * quote read unchanged.
    *
    * @param string $value
    *   The cell value.
@@ -190,7 +191,26 @@ trait CsvBatchTrait {
       return $value;
     }
 
-    return in_array(substr($value, 1, 1), [...self::CSV_FORMULA_PREFIXES, "'"], TRUE) ? substr($value, 1) : $value;
+    $rest = substr($value, 1);
+
+    return $this->startsWithCsvFormula($rest) ? $rest : $value;
+  }
+
+  /**
+   * Check whether a cell starts with a formula character or a single quote.
+   *
+   * Spreadsheets can trim leading spaces before they evaluate a cell, so
+   * leading spaces and newlines are skipped.
+   *
+   * @param string $value
+   *   The cell value.
+   *
+   * @return bool
+   *   TRUE when the first character after leading spaces and newlines is a
+   *   formula character or a single quote.
+   */
+  protected function startsWithCsvFormula(string $value): bool {
+    return in_array(substr(ltrim($value, " \n"), 0, 1), [...self::CSV_FORMULA_PREFIXES, "'"], TRUE);
   }
 
   /**

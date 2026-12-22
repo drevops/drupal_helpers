@@ -82,6 +82,7 @@ class CsvBatchTraitTest extends TestCase {
       'column names are reindexed' => ["1,2\n", [5 => 'a', 9 => 'b'], [['line' => 1, 'a' => '1', 'b' => '2']]],
       'escaped formula cells are unescaped' => ["'=1+1,'@a\n", ['a', 'b'], [['line' => 1, 'a' => '=1+1', 'b' => '@a']]],
       'other leading quotes are kept' => ["'abc\n", ['a'], [['line' => 1, 'a' => "'abc"]]],
+      'escaped cells with leading spaces are unescaped' => ["' =1\n", ['a'], [['line' => 1, 'a' => ' =1']]],
     ];
   }
 
@@ -114,6 +115,10 @@ class CsvBatchTraitTest extends TestCase {
       'carriage return' => ["\r=1", "'\r=1"],
       'leading quote' => ["'abc", "''abc"],
       'escaped formula' => ["'=1", "''=1"],
+      'space before formula' => ['  =1+1', "'  =1+1"],
+      'newline before formula' => ["\n@SUM(A1)", "'\n@SUM(A1)"],
+      'space before quote' => [" 'abc", "' 'abc"],
+      'space before text' => ['  abc', '  abc'],
     ];
   }
 
