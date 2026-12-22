@@ -7,6 +7,7 @@ Site developers call it from their own modules' deploy, post-update and update h
 It adds no routes, forms, permissions or plugins, so site visitors and editors never reach it directly.
 The GitHub repository mirrors the code to Drupal.org through `.github/workflows/deploy.yml`.
 `tests/`, `scripts/` (including the `scripts/docs.php` README generator), `.github/` and the agent files don't ship: `.gitattributes` export-ignores them.
+The repository images `logo.png` and `social-preview.png` and the static card source `social-preview.html` don't ship for the same reason.
 
 ## Principals
 - P1 Content in the database: term names, menu link titles, aliases and redirects that editors created before a deploy (assumed). Controls: values that helpers read back, such as in tree export and sync. Trusted for: nothing.
