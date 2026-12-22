@@ -25,7 +25,6 @@ contribs
 cweagans
 ddev
 dealerdirect
-deca
 dedented
 devpod
 docblocks
