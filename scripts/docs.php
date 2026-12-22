@@ -7,7 +7,7 @@
  * Parses docblock comments from helper classes in src/Helpers/ and generates
  * API reference documentation in README.md.
  *
- * Run: php docs.php
+ * Run: php scripts/docs.php
  * Run with --fail-on-change to fail if documentation is outdated (for CI).
  * Run with --path=path/to/dir to specify a custom base path.
  *
@@ -34,7 +34,7 @@ if (basename((string) $_SERVER['SCRIPT_FILENAME']) === 'docs.php') {
  * @codeCoverageIgnoreStart
  */
 function main(array $options = []): void {
-  $base_path = is_string($options['path'] ?? NULL) ? $options['path'] : __DIR__;
+  $base_path = is_string($options['path'] ?? NULL) ? $options['path'] : dirname(__DIR__);
 
   $info = extract_info($base_path);
 
@@ -403,7 +403,7 @@ function dedent_code(string $code): string {
  * @return string
  *   Markdown content.
  */
-function render_info(array $info, string $base_path = __DIR__): string {
+function render_info(array $info, string $base_path = __DIR__ . '/..'): string {
   $index_rows = [];
   foreach ($info as $class_info) {
     $anchor = '#' . strtolower((string) $class_info['name']);

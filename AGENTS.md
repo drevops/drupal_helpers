@@ -94,7 +94,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 1. Build environment: `ahoy build`
 2. Develop helpers code in `src/`
-3. Regenerate API docs in README: `php docs.php`
+3. Regenerate API docs in README: `php scripts/docs.php`
 4. Check standards: `ahoy lint`
 5. Run tests: `ahoy test`
 6. Access site at the URL that `ahoy info` reports
@@ -133,7 +133,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 - SQLite database created in `build/site_drupal_helpers.sqlite`, so `assemble` and `reset` remove it with the build
 - The PHP quality tools run from within the `build/` directory
 - CSpell runs from the project root
-- The `docs.php` script generates API reference documentation in the README from helper class docblocks. The lint step verifies the README is up to date with `php docs.php --fail-on-change`
+- The `scripts/docs.php` script generates API reference documentation in the README from helper class docblocks. The lint step verifies the README is up to date with `php scripts/docs.php --fail-on-change`
 
 ## Agent skills
 
