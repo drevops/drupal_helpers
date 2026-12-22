@@ -212,8 +212,8 @@ class UserHelperTest extends KernelTestBase {
    * @dataProvider dataProviderRoleMethodsMatchUsername
    */
   #[DataProvider('dataProviderRoleMethodsMatchUsername')]
-  public function testRoleMethodsMatchUsername(string $method, bool $expected_role): void {
-    $user = $this->userHelper->create('jane@example.com', ['administrator'], ['name' => 'jane']);
+  public function testRoleMethodsMatchUsername(string $method, array $initial_roles, bool $expected_role): void {
+    $user = $this->userHelper->create('jane@example.com', $initial_roles, ['name' => 'jane']);
 
     $this->userHelper->{$method}('jane', ['administrator']);
 
@@ -228,13 +228,14 @@ class UserHelperTest extends KernelTestBase {
   /**
    * Data provider for testRoleMethodsMatchUsername().
    *
-   * @return array<string, array{string, bool}>
-   *   The role method name and whether the account has the role afterwards.
+   * @return array<string, array{string, string[], bool}>
+   *   The role method name, the account's initial roles and whether the
+   *   account has the role afterwards.
    */
   public static function dataProviderRoleMethodsMatchUsername(): array {
     return [
-      'assign' => ['assignRoles', TRUE],
-      'remove' => ['removeRoles', FALSE],
+      'assign' => ['assignRoles', [], TRUE],
+      'remove' => ['removeRoles', ['administrator'], FALSE],
     ];
   }
 
