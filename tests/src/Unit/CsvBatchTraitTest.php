@@ -80,6 +80,40 @@ class CsvBatchTraitTest extends TestCase {
       'values are not trimmed' => [" 1 \n", ['a'], [['line' => 1, 'a' => ' 1 ']]],
       'blank lines keep line numbers' => ["1\n\n3\n", ['a'], [['line' => 1, 'a' => '1'], ['line' => 3, 'a' => '3']]],
       'column names are reindexed' => ["1,2\n", [5 => 'a', 9 => 'b'], [['line' => 1, 'a' => '1', 'b' => '2']]],
+      'escaped formula cells are unescaped' => ["'=1+1,'@a\n", ['a', 'b'], [['line' => 1, 'a' => '=1+1', 'b' => '@a']]],
+      'other leading quotes are kept' => ["'abc\n", ['a'], [['line' => 1, 'a' => "'abc"]]],
+    ];
+  }
+
+  /**
+   * Tests that escaping and unescaping a cell round-trips.
+   *
+   * @dataProvider dataProviderEscapeCsvCell
+   */
+  #[DataProvider('dataProviderEscapeCsvCell')]
+  public function testEscapeCsvCell(string $value, string $expected): void {
+    $escaped = $this->helper->call('escapeCsvCell', $value);
+
+    $this->assertSame($expected, $escaped);
+    $this->assertSame($value, $this->helper->call('unescapeCsvCell', $escaped));
+  }
+
+  /**
+   * Data provider for testEscapeCsvCell().
+   */
+  public static function dataProviderEscapeCsvCell(): array {
+    return [
+      'empty' => ['', ''],
+      'path' => ['/about', '/about'],
+      'relative path' => ['old-page', 'old-page'],
+      'equals' => ['=HYPERLINK("https://example.com")', '\'=HYPERLINK("https://example.com")'],
+      'plus' => ['+1', "'+1"],
+      'minus' => ['-1', "'-1"],
+      'at' => ['@SUM(A1)', "'@SUM(A1)"],
+      'tab' => ["\t=1", "'\t=1"],
+      'carriage return' => ["\r=1", "'\r=1"],
+      'leading quote' => ["'abc", "''abc"],
+      'escaped formula' => ["'=1", "''=1"],
     ];
   }
 

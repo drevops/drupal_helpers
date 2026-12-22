@@ -307,6 +307,23 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that export escapes formula cells and import restores them.
+   */
+  public function testExportEscapesFormulaCells(): void {
+    $this->redirectHelper->create('=HYPERLINK("https://example.com")', '/target');
+
+    $csv_path = $this->tempFile();
+    $this->redirectHelper->exportToCsv($csv_path);
+
+    $this->assertEquals([['\'=HYPERLINK("https://example.com")', '/target', '301', 'und']], $this->readCsv($csv_path));
+
+    $this->reporter()->reset();
+    $result = $this->redirectHelper->importFromCsv($csv_path);
+
+    $this->assertSame('Skipped 1.', $result);
+  }
+
+  /**
    * Tests exporting when there are no redirects writes an empty file.
    */
   public function testExportToCsvEmpty(): void {
