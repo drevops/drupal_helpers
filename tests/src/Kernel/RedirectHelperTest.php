@@ -42,6 +42,7 @@ class RedirectHelperTest extends KernelTestBase {
 
     $this->installEntitySchema('redirect');
     $this->installEntitySchema('user');
+    $this->installEntitySchema('path_alias');
     $this->installConfig(['system']);
 
     $this->redirectHelper = $this->container->get('drupal_helpers.redirect');
@@ -336,7 +337,7 @@ class RedirectHelperTest extends KernelTestBase {
     $this->redirectHelper->create('b', 'https://example.com/b', 302);
     $this->redirectHelper->create('c', '/target-c', 301, TRUE, 'fr');
     $this->redirectHelper->create('d', '<front>');
-    $this->redirectHelper->create('e', 'entity:node/1');
+    $this->redirectHelper->create('e', 'entity:user/1');
 
     $before = $this->snapshotRedirects();
 
@@ -454,6 +455,54 @@ class RedirectHelperTest extends KernelTestBase {
       'Line 4: Invalid status code "abc".',
       'Line 5: Status code "404" is not a redirect status code (301, 302, 303, 307, 308).',
     ], array_values($failures));
+  }
+
+  /**
+   * Tests that a target that cannot be built into a URL fails its row.
+   *
+   * @dataProvider dataProviderImportUnbuildableTarget
+   */
+  #[DataProvider('dataProviderImportUnbuildableTarget')]
+  public function testImportUnbuildableTarget(string $target, string $expected_message): void {
+    $this->redirectHelper->create('existing', '/old', 301);
+
+    $csv_path = $this->writeCsv([
+      ['new', $target],
+      ['existing', $target],
+    ]);
+
+    $result = $this->redirectHelper->importFromCsv($csv_path);
+    $this->assertSame('Failed 2.', $result);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
+    $storage->resetCache();
+    $this->assertSame([], $storage->loadByProperties(['redirect_source__path' => 'new']));
+
+    $existing = $storage->loadByProperties(['redirect_source__path' => 'existing']);
+    $redirect = reset($existing);
+    $this->assertInstanceOf(RedirectEntity::class, $redirect);
+    $this->assertSame('internal:/old', $redirect->get('redirect_redirect')->uri);
+
+    $failures = array_map(fn(array $record): string => htmlspecialchars_decode($record[1]), array_filter($this->reportedMessages(), fn(array $record): bool => $record[0] === Reporter::FAILED));
+    $this->assertCount(2, $failures);
+
+    foreach ($failures as $failure) {
+      $this->assertStringContainsString($expected_message, $failure);
+    }
+  }
+
+  /**
+   * Data provider for testImportUnbuildableTarget().
+   *
+   * @return array<string, array{string, string}>
+   *   The target column and the expected start of the failure message.
+   */
+  public static function dataProviderImportUnbuildableTarget(): array {
+    return [
+      'javascript scheme' => ['javascript:alert(1)', 'Invalid target "javascript:alert(1)"'],
+      'data scheme' => ['data:text/html,x', 'Invalid target "data:text/html,x"'],
+      'missing route' => ['route:drupal_helpers.missing', 'Invalid target "route:drupal_helpers.missing"'],
+    ];
   }
 
   /**

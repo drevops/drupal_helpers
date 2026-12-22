@@ -7,6 +7,7 @@ namespace Drupal\drupal_helpers\Helpers;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Language\LanguageInterface;
+use Drupal\Core\Url;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\drupal_helpers\Traits\CsvBatchTrait;
 use Drupal\drupal_helpers\Traits\PathUriTrait;
@@ -204,9 +205,10 @@ class Redirect extends HelperBase {
    * same source and language when its target or status code differs. Unchanged
    * rows are skipped.
    *
-   * Malformed rows are reported with their line number and counted as failed,
-   * and the import continues. The returned message summarizes the created,
-   * updated, skipped and failed tallies.
+   * Malformed rows, including rows whose target cannot be built into a URL
+   * (e.g., 'javascript:' targets), are reported with their line number and
+   * counted as failed, and the import continues. The returned message
+   * summarizes the created, updated, skipped and failed tallies.
    *
    * @code
    * Helper::redirect()->importFromCsv('/path/to/redirects.csv');
@@ -402,9 +404,13 @@ class Redirect extends HelperBase {
    *
    * @return string
    *   The outcome status: created, updated or skipped.
+   *
+   * @throws \InvalidArgumentException
+   *   If the target cannot be built into a URL.
    */
   protected function upsert(string $source_path, string $target_path, int $status_code, string $langcode): string {
     $source_path = ltrim($source_path, '/');
+    $uri = $this->targetUri($target_path);
     $existing = $this->loadRedirects($source_path, $langcode);
 
     if ($existing === []) {
@@ -420,7 +426,6 @@ class Redirect extends HelperBase {
 
     /** @var \Drupal\Core\Entity\ContentEntityInterface $redirect */
     $redirect = reset($existing);
-    $uri = $this->pathToUri($target_path);
     $changed = FALSE;
 
     if ($this->firstValue($redirect, 'redirect_redirect', 'uri') !== $uri) {
@@ -450,6 +455,34 @@ class Redirect extends HelperBase {
     ]));
 
     return Reporter::UPDATED;
+  }
+
+  /**
+   * Convert a target path to a redirect URI that can be built into a URL.
+   *
+   * @param string $target_path
+   *   Redirect target path.
+   *
+   * @return string
+   *   The link field URI of the target.
+   *
+   * @throws \InvalidArgumentException
+   *   If the URI has a scheme that core does not build, such as
+   *   'javascript:', or names a route that does not exist.
+   */
+  protected function targetUri(string $target_path): string {
+    $uri = $this->pathToUri($target_path);
+
+    // The redirect module builds the URL on each request without catching
+    // failures, so an unbuildable target breaks its source path.
+    try {
+      Url::fromUri($uri)->toString(TRUE);
+    }
+    catch (\InvalidArgumentException $exception) {
+      throw new \InvalidArgumentException(sprintf('Invalid target "%s": %s', $target_path, $exception->getMessage()), 0, $exception);
+    }
+
+    return $uri;
   }
 
   /**
