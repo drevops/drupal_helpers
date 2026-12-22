@@ -39,7 +39,7 @@ class DocsTest extends TestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    require_once __DIR__ . '/../../../docs.php';
+    require_once __DIR__ . '/../../../scripts/docs.php';
 
     static::$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'drupal_helpers_docs_test_' . getmypid();
 

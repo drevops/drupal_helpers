@@ -69,7 +69,7 @@ commands:
       ahoy title "Running CSpell"
       vendor/bin/eddy-lint-spell
       ahoy title "Running docs check"
-      php docs.php --fail-on-change
+      php scripts/docs.php --fail-on-change
 
   lint-fix:
     usage: Fix violations in coding standards.
