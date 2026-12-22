@@ -52,7 +52,6 @@ jangregor
 lando
 langcode
 langid
-lexend
 linkit
 lullabot
 mglaman
