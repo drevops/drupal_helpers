@@ -149,9 +149,12 @@ class User extends HelperBase {
    * @endcode
    *
    * @param string $user_identifier
-   *   Email address or username.
+   *   Email address, or username when it contains no '@'.
    * @param array $roles
    *   Array of role machine names to add.
+   *
+   * @throws \InvalidArgumentException
+   *   When more than 1 account has the email.
    */
   public function assignRoles(string $user_identifier, array $roles): void {
     $user = $this->findUser($user_identifier);
@@ -185,9 +188,12 @@ class User extends HelperBase {
    * @endcode
    *
    * @param string $user_identifier
-   *   Email address or username.
+   *   Email address, or username when it contains no '@'.
    * @param array $roles
    *   Array of role machine names to remove.
+   *
+   * @throws \InvalidArgumentException
+   *   When more than 1 account has the email.
    */
   public function removeRoles(string $user_identifier, array $roles): void {
     $user = $this->findUser($user_identifier);
@@ -214,23 +220,31 @@ class User extends HelperBase {
   /**
    * Find a user by email or username.
    *
+   * An identifier that contains '@' matches the email only, and any other
+   * identifier matches the username only.
+   *
    * @param string $user_identifier
-   *   Email address or username.
+   *   Email address, or username when it contains no '@'.
    *
    * @return \Drupal\user\UserInterface|null
    *   User entity or NULL if not found.
+   *
+   * @throws \InvalidArgumentException
+   *   When more than 1 account has the email.
    */
   protected function findUser(string $user_identifier): ?UserInterface {
-    $storage = $this->entityTypeManager->getStorage('user');
+    // Usernames may contain '@', so a username match for an email-shaped
+    // identifier can be an account that someone else registered.
+    $property = str_contains($user_identifier, '@') ? 'mail' : 'name';
+    $users = $this->entityTypeManager->getStorage('user')->loadByProperties([$property => $user_identifier]);
 
-    $users = $storage->loadByProperties(['mail' => $user_identifier]);
-    if ($users) {
-      return reset($users);
+    if (count($users) > 1) {
+      throw new \InvalidArgumentException(sprintf('Cannot find user "%s": %d accounts use that email.', $user_identifier, count($users)));
     }
 
-    $users = $storage->loadByProperties(['name' => $user_identifier]);
+    $user = reset($users);
 
-    return $users ? reset($users) : NULL;
+    return $user instanceof UserInterface ? $user : NULL;
   }
 
 }

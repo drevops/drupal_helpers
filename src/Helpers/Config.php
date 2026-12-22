@@ -169,10 +169,19 @@ class Config {
    * @param string $subdirectory
    *   Config subdirectory. Defaults to 'install'.
    *
+   * @throws \InvalidArgumentException
+   *   When the config name or subdirectory would resolve outside the module's
+   *   'config/' directory.
    * @throws \RuntimeException
    *   When the config file does not exist or does not contain a mapping.
    */
   public function import(string $module, string $config_name, string $subdirectory = 'install'): void {
+    foreach (['config name' => $config_name, 'subdirectory' => $subdirectory] as $label => $segment) {
+      if (in_array($segment, ['', '.', '..'], TRUE) || strpbrk($segment, "/\\\0") !== FALSE) {
+        throw new \InvalidArgumentException(sprintf('Invalid %s "%s": it must be a single path segment.', $label, $segment));
+      }
+    }
+
     $module_path = $this->moduleExtensionList->getPath($module);
     $file_path = $module_path . '/config/' . $subdirectory . '/' . $config_name . '.yml';
 

@@ -173,6 +173,102 @@ class UserHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that an email identifier never matches another account's username.
+   *
+   * @dataProvider dataProviderRoleMethodsIgnoreUsernameForEmail
+   */
+  #[DataProvider('dataProviderRoleMethodsIgnoreUsernameForEmail')]
+  public function testRoleMethodsIgnoreUsernameForEmail(string $method): void {
+    $other = $this->userHelper->create('other@example.com', ['editor'], ['name' => 'target@example.com']);
+    $this->reporter()->reset();
+
+    $this->userHelper->{$method}('target@example.com', ['editor', 'administrator']);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache([$other->id()]);
+    $reloaded = $storage->load($other->id());
+
+    $this->assertTrue($reloaded->hasRole('editor'));
+    $this->assertFalse($reloaded->hasRole('administrator'));
+    $this->assertSame(['User "target@example.com" not found - skipped.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Data provider for testRoleMethodsIgnoreUsernameForEmail().
+   *
+   * @return array<string, array{string}>
+   *   The role method name.
+   */
+  public static function dataProviderRoleMethodsIgnoreUsernameForEmail(): array {
+    return [
+      'assign' => ['assignRoles'],
+      'remove' => ['removeRoles'],
+    ];
+  }
+
+  /**
+   * Tests that an identifier without '@' matches the username.
+   *
+   * @dataProvider dataProviderRoleMethodsMatchUsername
+   */
+  #[DataProvider('dataProviderRoleMethodsMatchUsername')]
+  public function testRoleMethodsMatchUsername(string $method, array $initial_roles, bool $expected_role): void {
+    $user = $this->userHelper->create('jane@example.com', $initial_roles, ['name' => 'jane']);
+
+    $this->userHelper->{$method}('jane', ['administrator']);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache([$user->id()]);
+    $reloaded = $storage->load($user->id());
+
+    $this->assertSame($expected_role, $reloaded->hasRole('administrator'));
+    $this->assertSame([], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Data provider for testRoleMethodsMatchUsername().
+   *
+   * @return array<string, array{string, string[], bool}>
+   *   The role method name, the account's initial roles and whether the
+   *   account has the role afterwards.
+   */
+  public static function dataProviderRoleMethodsMatchUsername(): array {
+    return [
+      'assign' => ['assignRoles', [], TRUE],
+      'remove' => ['removeRoles', ['administrator'], FALSE],
+    ];
+  }
+
+  /**
+   * Tests that an email shared by more than 1 account throws.
+   *
+   * @dataProvider dataProviderRoleMethodsDuplicateEmailThrows
+   */
+  #[DataProvider('dataProviderRoleMethodsDuplicateEmailThrows')]
+  public function testRoleMethodsDuplicateEmailThrows(string $method): void {
+    $this->userHelper->create('shared@example.com', [], ['name' => 'first']);
+    $this->userHelper->create('shared@example.com', [], ['name' => 'second'], FALSE);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Cannot find user "shared@example.com": 2 accounts use that email.');
+
+    $this->userHelper->{$method}('shared@example.com', ['editor']);
+  }
+
+  /**
+   * Data provider for testRoleMethodsDuplicateEmailThrows().
+   *
+   * @return array<string, array{string}>
+   *   The role method name.
+   */
+  public static function dataProviderRoleMethodsDuplicateEmailThrows(): array {
+    return [
+      'assign' => ['assignRoles'],
+      'remove' => ['removeRoles'],
+    ];
+  }
+
+  /**
    * Tests that creating an account matching an existing one returns it.
    */
   public function testCreateSkipsExisting(): void {

@@ -30,6 +30,11 @@ trait CsvBatchTrait {
   ];
 
   /**
+   * Leading characters that make a spreadsheet read a cell as a formula.
+   */
+  protected const CSV_FORMULA_PREFIXES = ['=', '+', '-', '@', "\t", "\r"];
+
+  /**
    * Parse and batch-process a CSV file, 1 handler call per row.
    *
    * Reads the file once on the first call. A handler that throws marks its row
@@ -87,7 +92,8 @@ trait CsvBatchTrait {
    *
    * @return array<int, array<string, int|string>>
    *   1 record per non-blank line, in file order, with a 'line' key and 1 key
-   *   per column name. A missing column reads as an empty string.
+   *   per column name. A missing column reads as an empty string, and a cell
+   *   escaped by escapeCsvCell() reads as its original value.
    *
    * @throws \RuntimeException
    *   If the file cannot be read or opened.
@@ -99,7 +105,7 @@ trait CsvBatchTrait {
       $row = ['line' => $line];
 
       foreach (array_values($columns) as $index => $name) {
-        $row[$name] = (string) ($values[$index] ?? '');
+        $row[$name] = $this->unescapeCsvCell((string) ($values[$index] ?? ''));
       }
 
       $rows[] = $row;
@@ -151,9 +157,67 @@ trait CsvBatchTrait {
   }
 
   /**
+   * Escape a cell that a spreadsheet would read as a formula.
+   *
+   * A cell whose first character after any leading spaces and newlines is a
+   * formula character or a single quote gets a leading single quote, which
+   * unescapeCsvCell() removes.
+   *
+   * @param string $value
+   *   The cell value.
+   *
+   * @return string
+   *   The escaped cell value.
+   */
+  protected function escapeCsvCell(string $value): string {
+    return $this->startsWithCsvFormula($value) ? "'" . $value : $value;
+  }
+
+  /**
+   * Reverse escapeCsvCell().
+   *
+   * Removes a leading single quote only when the rest of the cell is a value
+   * that escapeCsvCell() escapes, so other values that start with a single
+   * quote read unchanged.
+   *
+   * @param string $value
+   *   The cell value.
+   *
+   * @return string
+   *   The original cell value.
+   */
+  protected function unescapeCsvCell(string $value): string {
+    if (!str_starts_with($value, "'")) {
+      return $value;
+    }
+
+    $rest = substr($value, 1);
+
+    return $this->startsWithCsvFormula($rest) ? $rest : $value;
+  }
+
+  /**
+   * Check whether a cell starts with a formula character or a single quote.
+   *
+   * Spreadsheets can trim leading spaces before they evaluate a cell, so
+   * leading spaces and newlines are skipped.
+   *
+   * @param string $value
+   *   The cell value.
+   *
+   * @return bool
+   *   TRUE when the first character after leading spaces and newlines is a
+   *   formula character or a single quote.
+   */
+  protected function startsWithCsvFormula(string $value): bool {
+    return in_array(substr(ltrim($value, " \n"), 0, 1), [...self::CSV_FORMULA_PREFIXES, "'"], TRUE);
+  }
+
+  /**
    * Write every entity of a type to a headerless CSV file.
    *
-   * Entities are loaded in chunks of the batch size, in ID order.
+   * Entities are loaded in chunks of the batch size, in ID order. Cells that a
+   * spreadsheet would read as a formula are escaped with escapeCsvCell().
    *
    * @param string $entity_type
    *   Entity type ID.
@@ -198,6 +262,8 @@ trait CsvBatchTrait {
         if ($row === NULL) {
           continue;
         }
+
+        $row = array_map(fn($cell) => is_string($cell) ? $this->escapeCsvCell($cell) : $cell, $row);
 
         // @codeCoverageIgnoreStart
         if (fputcsv($handle, $row, escape: '\\') === FALSE) {

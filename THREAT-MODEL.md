@@ -45,6 +45,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I16 `User::create()` returns an existing account only when both its username and its email match, and throws when another account shares only 1 of them. Enforced: `src/Helpers/User.php` `create()`.
   - I17 Each batched call in a hook keeps its own state in the sandbox, matched by its position among the hook's batched calls, so 1 call never processes another call's items. This relies on the runner unsetting `#finished` after each invocation, as core and Drush do, and on the hook making its batched calls in the same order each time. Enforced: `src/Traits/BatchTrait.php` `batch()`.
   - I19 Each `Field` method takes the entity type first and throws when it is not defined, and `delete()` removes the storage of that 1 entity type only, so a call with its arguments out of order never deletes another storage. Enforced: `src/Helpers/Field.php` `assertEntityType()` and `delete()`.
+  - I24 `User::assignRoles()` and `removeRoles()` match an identifier that contains `@` against the email only. They match any other identifier against the username only. So a P1 account whose username is the target email gets no role. An email that more than 1 account shares throws. Enforced: `src/Helpers/User.php` `findUser()`.
 - sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
@@ -55,6 +56,8 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I4 An unreadable or missing CSV file throws before any row is processed. Enforced: `src/Traits/CsvTrait.php` `readCsvRows()`.
   - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Traits/CsvBatchTrait.php` `batchCsv()`, and each `$this->t()` call in `src/Helpers/Redirect.php` and `src/Helpers/Alias.php`.
   - I18 A CSV redirect row saves only with status code 301, 302, 303, 307 or 308. Enforced: `src/Helpers/Redirect.php` `parseStatusCode()`.
+  - I25 A CSV redirect row saves only when its target builds into a URL. A `javascript:` or `data:` target, or a route that doesn't exist, fails the row. Enforced: `src/Helpers/Redirect.php` `targetUri()`, called from `upsert()`.
+  - I26 A CSV export prefixes `'` to each cell whose first character after leading spaces and newlines is `=`, `+`, `-`, `@`, a tab, a carriage return or `'`, so a P1 value reaches a spreadsheet as text. A CSV import removes that prefix from every column, lookup keys included, so a hand-written source `'=sale` matches the redirect `=sale`. Enforced: `src/Traits/CsvBatchTrait.php` `escapeCsvCell()` and `unescapeCsvCell()`.
 - sinks: redirect and path alias entity saves and deletes, the export file writes to a path P2 names
   - `Redirect::deleteFromCsv()` and `Alias::deleteFromCsv()` match by path and language. An empty language column matches `und` only.
   - `Alias::importFromCsv()` renames the existing alias of each path and language the CSV names. It fails a row whose alias another path already uses.
@@ -65,7 +68,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - reached by: P2
 - input: module and config names; YAML files under a module's `config/<subdirectory>/`
 - invariants:
-  - I6 `import()` reads YAML only from the named module's own `config/` directory, and throws on a missing file without saving. Enforced: `src/Helpers/Config.php` `import()`.
+  - I6 `import()` reads YAML only from the named module's own `config/` directory. It throws before reading when the config name or the subdirectory isn't a single path segment, and it throws on a missing file without saving. Enforced: `src/Helpers/Config.php` `import()`.
 - sinks: config writes and deletes, module uninstall, the forced removal of an orphaned module's entities and config
 
 ### S4 CI and release pipeline
