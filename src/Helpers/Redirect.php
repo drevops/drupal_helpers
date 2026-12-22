@@ -474,7 +474,7 @@ class Redirect extends HelperBase {
     $uri = $this->pathToUri($target_path);
 
     // The redirect module builds the URL on each request without catching
-    // failures, so an unbuildable target breaks its source path.
+    // failures, so a target that fails to build breaks its source path.
     try {
       Url::fromUri($uri)->toString(TRUE);
     }

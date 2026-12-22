@@ -177,7 +177,7 @@ class Config {
    */
   public function import(string $module, string $config_name, string $subdirectory = 'install'): void {
     foreach (['config name' => $config_name, 'subdirectory' => $subdirectory] as $label => $segment) {
-      if ($segment === '' || $segment === '.' || $segment === '..' || strpbrk($segment, "/\\\0") !== FALSE) {
+      if (in_array($segment, ['', '.', '..'], TRUE) || strpbrk($segment, "/\\\0") !== FALSE) {
         throw new \InvalidArgumentException(sprintf('Invalid %s "%s": it must be a single path segment.', $label, $segment));
       }
     }

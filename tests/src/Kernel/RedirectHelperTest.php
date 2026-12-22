@@ -477,10 +477,10 @@ class RedirectHelperTest extends KernelTestBase {
   /**
    * Tests that a target that cannot be built into a URL fails its row.
    *
-   * @dataProvider dataProviderImportUnbuildableTarget
+   * @dataProvider dataProviderImportInvalidTarget
    */
-  #[DataProvider('dataProviderImportUnbuildableTarget')]
-  public function testImportUnbuildableTarget(string $target, string $expected_message): void {
+  #[DataProvider('dataProviderImportInvalidTarget')]
+  public function testImportInvalidTarget(string $target, string $expected_message): void {
     $this->redirectHelper->create('existing', '/old', 301);
 
     $csv_path = $this->writeCsv([
@@ -509,12 +509,12 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
-   * Data provider for testImportUnbuildableTarget().
+   * Data provider for testImportInvalidTarget().
    *
    * @return array<string, array{string, string}>
    *   The target column and the expected start of the failure message.
    */
-  public static function dataProviderImportUnbuildableTarget(): array {
+  public static function dataProviderImportInvalidTarget(): array {
     return [
       'javascript scheme' => ['javascript:alert(1)', 'Invalid target "javascript:alert(1)"'],
       'data scheme' => ['data:text/html,x', 'Invalid target "data:text/html,x"'],
