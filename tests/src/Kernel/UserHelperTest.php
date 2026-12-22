@@ -173,6 +173,75 @@ class UserHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that an email identifier never matches another account's username.
+   *
+   * @dataProvider dataProviderRoleMethods
+   */
+  #[DataProvider('dataProviderRoleMethods')]
+  public function testRoleMethodsIgnoreUsernameForEmail(string $method): void {
+    $other = $this->userHelper->create('other@example.com', ['editor'], ['name' => 'target@example.com']);
+    $this->reporter()->reset();
+
+    $this->userHelper->{$method}('target@example.com', ['editor', 'administrator']);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache([$other->id()]);
+    $reloaded = $storage->load($other->id());
+
+    $this->assertTrue($reloaded->hasRole('editor'));
+    $this->assertFalse($reloaded->hasRole('administrator'));
+    $this->assertSame(['User "target@example.com" not found - skipped.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that an identifier without '@' matches the username.
+   *
+   * @dataProvider dataProviderRoleMethods
+   */
+  #[DataProvider('dataProviderRoleMethods')]
+  public function testRoleMethodsMatchUsername(string $method): void {
+    $user = $this->userHelper->create('jane@example.com', ['administrator'], ['name' => 'jane']);
+
+    $this->userHelper->{$method}('jane', ['administrator']);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache([$user->id()]);
+    $reloaded = $storage->load($user->id());
+
+    $this->assertSame($method === 'assignRoles', $reloaded->hasRole('administrator'));
+    $this->assertSame([], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that an email shared by more than 1 account throws.
+   *
+   * @dataProvider dataProviderRoleMethods
+   */
+  #[DataProvider('dataProviderRoleMethods')]
+  public function testRoleMethodsDuplicateEmailThrows(string $method): void {
+    $this->userHelper->create('shared@example.com', [], ['name' => 'first']);
+    $this->userHelper->create('shared@example.com', [], ['name' => 'second'], FALSE);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('Cannot find user "shared@example.com": 2 accounts use that email.');
+
+    $this->userHelper->{$method}('shared@example.com', ['editor']);
+  }
+
+  /**
+   * Data provider for the role method tests.
+   *
+   * @return array<string, array{string}>
+   *   The role method name.
+   */
+  public static function dataProviderRoleMethods(): array {
+    return [
+      'assign' => ['assignRoles'],
+      'remove' => ['removeRoles'],
+    ];
+  }
+
+  /**
    * Tests that creating an account matching an existing one returns it.
    */
   public function testCreateSkipsExisting(): void {
