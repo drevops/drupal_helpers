@@ -244,6 +244,41 @@ class ConfigHelperTest extends TestCase {
   }
 
   /**
+   * Tests that a name outside the module's config directory throws.
+   *
+   * @dataProvider dataProviderImportInvalidSegment
+   */
+  #[DataProvider('dataProviderImportInvalidSegment')]
+  public function testImportInvalidSegment(string $config_name, string $subdirectory, string $expected_message): void {
+    $this->moduleExtensionList->expects($this->never())->method('getPath');
+    $this->configFactory->expects($this->never())->method('getEditable');
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage($expected_message);
+
+    $this->createConfig()->import('my_module', $config_name, $subdirectory);
+  }
+
+  /**
+   * Data provider for testImportInvalidSegment().
+   *
+   * @return array<string, array{string, string, string}>
+   *   Config name, subdirectory and the expected exception message.
+   */
+  public static function dataProviderImportInvalidSegment(): array {
+    return [
+      'name with slash' => ['../../other/config/install/my.config', 'install', 'Invalid config name "../../other/config/install/my.config": it must be a single path segment.'],
+      'name with backslash' => ['..\\my.config', 'install', 'Invalid config name "..\\my.config": it must be a single path segment.'],
+      'name with null byte' => ["my.config\0", 'install', "Invalid config name \"my.config\0\": it must be a single path segment."],
+      'empty name' => ['', 'install', 'Invalid config name "": it must be a single path segment.'],
+      'parent subdirectory' => ['my.config', '..', 'Invalid subdirectory "..": it must be a single path segment.'],
+      'current subdirectory' => ['my.config', '.', 'Invalid subdirectory ".": it must be a single path segment.'],
+      'empty subdirectory' => ['my.config', '', 'Invalid subdirectory "": it must be a single path segment.'],
+      'nested subdirectory' => ['my.config', 'install/../..', 'Invalid subdirectory "install/../..": it must be a single path segment.'],
+    ];
+  }
+
+  /**
    * Build a Config helper with the mocked dependencies.
    */
   protected function createConfig(): Config {
