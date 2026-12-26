@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="" rel="noopener">
+  <a href="https://www.drupal.org/project/drupal_helpers" rel="noopener">
   <img width=200px height=200px src="logo.png" alt="Drupal Helpers logo"></a>
 </div>
 

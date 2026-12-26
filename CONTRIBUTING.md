@@ -154,6 +154,7 @@ The following tools check the codebase. The `drevops/eddy-tooling` package suppl
 - PHPStan analyzes PHP code statically.
 - Drupal Rector finds deprecated PHP code and fixes it.
 - Twig CS Fixer checks Twig templates.
+- Composer Normalize checks the key order and formatting of `composer.json`.
 - CSpell checks the spelling.
 - `php scripts/docs.php --fail-on-change` checks that the README API reference is up to date.
 
@@ -289,37 +290,8 @@ The `Test` checks run the PHPUnit tests on that site.
 The `Lint` checks run the coding standards tools.
 A maintainer merges the pull request after every check passes and the review is done.
 
-The `Audit` workflow, `audit.yml`, scans the code of the pull request with CodeQL and Semgrep in its `Audit code with CodeQL and Semgrep` check.
+The `Audit` workflow, `audit.yml`, scans the code of the pull request with CodeQL and Semgrep in its `Audit code with CodeQL and Semgrep` check. It uploads OpenSSF Scorecard, CodeQL and Semgrep results to the **Security** tab. On a private repository, the uploads need GitHub Advanced Security.
 
 ## Update the scaffold
 
 To pull the latest development environment from the [Eddy](https://github.com/drevops/eddy) template into this project, ask Claude Code to "update scaffold". [`AGENTS.md`](AGENTS.md#updating-the-scaffold) names the skill it follows.
-
-## Repository settings
-
-Maintainers turn on these settings in the repository's **Settings**, so the workflows and the release flow in [RELEASING.md](RELEASING.md) run with the least access they need:
-
-| Setting | Value |
-|---|---|
-| Immutable releases | On |
-| Secret scanning | On |
-| Push protection | On |
-| Dependabot alerts | On |
-| Private vulnerability reporting | On |
-| Default workflow token | Read-only, and GitHub Actions can't approve pull requests |
-| Default branch ruleset | Required checks, with no deletion and no force push, on the default branch and the major branches, such as `2.x` |
-| `7.x-1.x` ruleset | No deletion and no force push |
-| `tags` ruleset | Only the maintain and admin roles create, move or delete a tag |
-| `release` environment | Required reviewers approve each version tag before it deploys |
-
-Each workflow grants its jobs the access they need, so the read-only token breaks none of them. Reporters use private vulnerability reporting, as [SECURITY.md](SECURITY.md) describes.
-
-To apply these settings, the `release` environment and the labels, export a GitHub token as `EDDY_GITHUB_TOKEN` and run this command from the repository root:
-
-```bash
-curl -fsSL https://eddy.drevops.com/install > eddy-install.php && php eddy-install.php github && rm eddy-install.php
-```
-
-[Configure the GitHub repository](https://eddy.drevops.com/installation#configure-the-github-repository) lists the permissions the token needs.
-
-The `Audit` workflow, `audit.yml`, uploads OpenSSF Scorecard, CodeQL and Semgrep results to the **Security** tab. On a private repository, the uploads need GitHub Advanced Security.
