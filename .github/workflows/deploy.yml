@@ -77,6 +77,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The deployed commit selects the tooling release. An 'eddy-deploy' that
+      # doesn't read DEPLOY_COMMIT skips the tag and branch checks.
+      - name: Check that the tooling supports the deployment rules
+        if: ${{ env.DEPLOY_REMOTE != '' }}
+        run: |
+          if ! grep -q DEPLOY_COMMIT vendor/drevops/eddy-tooling/src/eddy-deploy; then
+            echo "::error::The deployed commit installs drevops/eddy-tooling older than 1.6.0. Update its scaffold before deploying it."
+            exit 1
+          fi
+
       - name: Install SSH key
         if: ${{ env.DEPLOY_REMOTE != '' }}
         uses: shimataro/ssh-key-action@87a8f067114a8ce263df83e9ed5c849953548bc3 # v2.8.1
