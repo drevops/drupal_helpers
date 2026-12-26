@@ -1,20 +1,20 @@
 {
     "name": "drupal/drupal_helpers",
     "description": "Helper utilities for Drupal",
+    "license": "GPL-2.0-or-later",
     "type": "drupal-module",
     "keywords": [
         "drupal",
         "helper",
         "utility"
     ],
-    "homepage": "https://github.com/drevops/drupal_helpers",
-    "license": "GPL-2.0-or-later",
     "authors": [
         {
             "name": "Alex Skrypnyk",
             "email": "alex@drevops.com"
         }
     ],
+    "homepage": "https://github.com/drevops/drupal_helpers",
     "support": {
         "issues": "https://github.com/drevops/drupal_helpers/issues",
         "source": "https://github.com/drevops/drupal_helpers"

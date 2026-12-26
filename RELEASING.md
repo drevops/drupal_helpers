@@ -19,7 +19,7 @@ A version tag is 3 numbers with an optional suffix, such as `1.2.3` or `1.2.3-rc
 Make sure you have the following:
 
 - The maintain or admin role on the repository. The `tags` ruleset lets only those roles create a version tag.
-- The repository settings in [Repository settings](CONTRIBUTING.md#repository-settings).
+- The repository settings that [Configure the GitHub repository](https://eddy.drevops.com/installation#configure-the-github-repository) applies.
 - Deployment set up, as [Deployment secrets and variables](#deployment-secrets-and-variables) describes. Without the `DEPLOY_REMOTE` secret, the `Deploy` run skips the push.
 - A README that describes the release. If the extension changed since the last release, ask Claude Code to "update the README" and merge the result before you tag, so the project page in step 7 copies the README of the tag.
 
@@ -60,7 +60,5 @@ A version tag deploys through the `release` environment, and the default branch 
 | `DEPLOY_SSH_KNOWN_HOSTS` | Repository variable | No | The SSH host keys of a destination other than `git.drupal.org` and `github.com` |
 
 To move the secrets from the repository into both environments, follow [Move the deploy secrets into environments](https://eddy.drevops.com/deployment#move-the-deploy-secrets-into-environments). It checks `deploy.yml` and the branch policy of both environments before the repository copies go. A job reads the repository secret when its environment has none. So a project that keeps the secrets in the repository still deploys, but every pull request job can read them. A private repository without a GitHub plan that offers environments keeps them in the repository.
-
-When the `DEPLOY_PROCEED` variable isn't set, `deploy.yml` reads a `DEPLOY_PROCEED` secret and the `Deploy` run shows a warning. Eddy 5.7.0 stops reading the secret. Create the variable with the secret's value, then delete the secret, as [Move `DEPLOY_PROCEED` to a variable](https://eddy.drevops.com/deployment#move-deploy_proceed-to-a-variable) shows. GitHub masks a secret's value in the log of every job that reads it, so a secret of `1` turns every `1` in the `Deploy` log into `***`.
 
 [Set up deployment](https://eddy.drevops.com/deployment/setup) shows how to create the SSH key and test the deployment before you turn it on.
