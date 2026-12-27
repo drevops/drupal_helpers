@@ -167,6 +167,48 @@ class ReporterTest extends TestCase {
   }
 
   /**
+   * Tests that control characters are removed from every output.
+   *
+   * @dataProvider dataProviderControlCharacters
+   */
+  #[DataProvider('dataProviderControlCharacters')]
+  public function testControlCharacters(string $message, string $expected): void {
+    $this->logger->expects($this->exactly(2))->method('info')->with('@message', ['@message' => $expected]);
+    $this->messenger->expects($this->exactly(2))->method('addStatus')->with($expected);
+
+    $this->reporter->created($message);
+    $this->reporter->message($message);
+
+    $this->assertSame([['status' => Reporter::CREATED, 'message' => $expected]], $this->reporter->messages());
+  }
+
+  /**
+   * Data provider for testControlCharacters().
+   */
+  public static function dataProviderControlCharacters(): array {
+    return [
+      'plain text' => ['Term "News".', 'Term "News".'],
+      'escape sequence' => ["a\x1b[2Kb", 'a[2Kb'],
+      'carriage return and backspace' => ["a\r\x08b\x7f", 'ab'],
+      'C1 control' => ["a\u{9b}b", 'ab'],
+      'tab and newline are kept' => ["a\tb\nc", "a\tb\nc"],
+      'multibyte text is kept' => ['Café Â 日本', 'Café Â 日本'],
+      'invalid UTF-8 is kept' => ["a\xff b\x1b", "a\xff b"],
+    ];
+  }
+
+  /**
+   * Tests that markup without its control characters is still markup.
+   */
+  public function testControlCharactersInMarkup(): void {
+    $markup = $this->createMock(MarkupInterface::class);
+    $markup->method('__toString')->willReturn("a &lt;b&gt;\x1b");
+    $this->messenger->expects($this->once())->method('addStatus')->with($this->callback(fn(mixed $message): bool => $message instanceof MarkupInterface && (string) $message === 'a &lt;b&gt;'));
+
+    $this->reporter->created($markup);
+  }
+
+  /**
    * Tests that message() surfaces a status line without counting or storing.
    */
   public function testMessageDoesNotCount(): void {
