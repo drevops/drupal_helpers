@@ -189,15 +189,18 @@ class Term extends HelperBase {
    *   Vocabulary machine name.
    *
    * @return array<int, array<string, \Drupal\taxonomy\TermInterface>>
-   *   Terms indexed as [parent term ID][name] => term. When several terms
-   *   share a name under the same parent, the index holds the first loaded.
+   *   Terms indexed as [parent term ID][name] => term. A term with several
+   *   parents is indexed under each of them. When several terms share a name
+   *   under the same parent, the index holds the first loaded.
    */
   protected function indexTermsByParent(string $vocabulary): array {
     $storage = $this->entityTypeManager->getStorage('taxonomy_term');
     $index = [];
 
     foreach ($storage->loadByProperties(['vid' => $vocabulary]) as $term) {
-      $index[$this->termParentId($term)][$term->getName()] ??= $term;
+      foreach ($this->termParentIds($term) as $parent_tid) {
+        $index[$parent_tid][$term->getName()] ??= $term;
+      }
     }
 
     return $index;
@@ -283,7 +286,8 @@ class Term extends HelperBase {
    * Export a vocabulary to the nested tree accepted by createTree().
    *
    * Sibling parent terms that share a name cannot both be represented and are
-   * reported with a warning during export.
+   * reported with a warning during export. The tree holds no publishing status,
+   * so each unpublished term is reported with a warning too.
    *
    * @code
    * // Snapshot structure as data:
@@ -309,6 +313,13 @@ class Term extends HelperBase {
     $children_by_parent = [];
     foreach ($storage->loadByProperties(['vid' => $vocabulary]) as $term) {
       $children_by_parent[$this->termParentId($term)][] = $term;
+
+      if (!$term->isPublished()) {
+        $this->reporter->skipped($this->t('Term "@name" (tid: @tid) is unpublished; the exported tree does not keep this status.', [
+          '@name' => $term->getName(),
+          '@tid' => $term->id(),
+        ]), severity: Reporter::SEVERITY_WARNING);
+      }
     }
 
     foreach ($children_by_parent as &$terms) {
@@ -379,7 +390,7 @@ class Term extends HelperBase {
   }
 
   /**
-   * Get the parent term ID of a term (0 when it is a root term).
+   * Get the first parent term ID of a term (0 when it is a root term).
    *
    * @param \Drupal\taxonomy\TermInterface $term
    *   The term.
@@ -388,9 +399,22 @@ class Term extends HelperBase {
    *   Parent term ID, or 0 when the term has no parent.
    */
   protected function termParentId(TermInterface $term): int {
-    $value = $term->get('parent')->getValue();
+    return $this->termParentIds($term)[0];
+  }
 
-    return (int) ($value[0]['target_id'] ?? 0);
+  /**
+   * Get every parent term ID of a term.
+   *
+   * @param \Drupal\taxonomy\TermInterface $term
+   *   The term.
+   *
+   * @return non-empty-list<int>
+   *   Parent term IDs, where 0 is the root level.
+   */
+  protected function termParentIds(TermInterface $term): array {
+    $parents = array_map(static fn(array $item): int => (int) ($item['target_id'] ?? 0), array_values($term->get('parent')->getValue()));
+
+    return $parents === [] ? [0] : $parents;
   }
 
   /**
