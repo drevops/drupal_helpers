@@ -13,6 +13,7 @@ use Drupal\KernelTests\KernelTestBase;
 use Drupal\path_alias\PathAliasInterface;
 use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
@@ -54,6 +55,37 @@ class AliasHelperTest extends KernelTestBase {
     $this->removeTempFiles();
 
     parent::tearDown();
+  }
+
+  /**
+   * Tests that an export doubles every quote and imports unchanged.
+   *
+   * @dataProvider dataProviderExportQuoting
+   */
+  #[DataProvider('dataProviderExportQuoting')]
+  public function testExportQuoting(string $alias, string $expected_cell): void {
+    $this->aliasHelper->create('/node/1', $alias);
+    $this->aliasHelper->create('/node/2', '/plain');
+
+    $csv_path = $this->tempFile();
+    $this->aliasHelper->exportToCsv($csv_path);
+
+    $this->assertSame("/node/1," . $expected_cell . ",und\n/node/2,/plain,und\n", file_get_contents($csv_path));
+    $this->assertSame('Skipped 2.', $this->aliasHelper->importFromCsv($csv_path));
+  }
+
+  /**
+   * Data provider for testExportQuoting().
+   *
+   * @return array<string, array{string, string}>
+   *   The alias and its cell in the CSV file.
+   */
+  public static function dataProviderExportQuoting(): array {
+    return [
+      'quote' => ['/a"b', '"/a""b"'],
+      'backslash and quote' => ['/a\\",=1+1,\\"', '"/a\\"",=1+1,\\"""'],
+      'semicolon' => ['/a;=1+1;b', "/a;'=1+1;b"],
+    ];
   }
 
   /**

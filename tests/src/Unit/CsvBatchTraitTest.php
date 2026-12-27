@@ -81,6 +81,7 @@ class CsvBatchTraitTest extends TestCase {
       'blank lines keep line numbers' => ["1\n\n3\n", ['a'], [['line' => 1, 'a' => '1'], ['line' => 3, 'a' => '3']]],
       'column names are reindexed' => ["1,2\n", [5 => 'a', 9 => 'b'], [['line' => 1, 'a' => '1', 'b' => '2']]],
       'escaped formula cells are unescaped' => ["'=1+1,'@a\n", ['a', 'b'], [['line' => 1, 'a' => '=1+1', 'b' => '@a']]],
+      'cells escaped before a newline only are unescaped' => ["\"'\n@a\"\n", ['a'], [['line' => 1, 'a' => "\n@a"]]],
       'other leading quotes are kept' => ["'abc\n", ['a'], [['line' => 1, 'a' => "'abc"]]],
       'escaped cells with leading spaces are unescaped' => ["' =1\n", ['a'], [['line' => 1, 'a' => ' =1']]],
     ];
@@ -112,13 +113,19 @@ class CsvBatchTraitTest extends TestCase {
       'minus' => ['-1', "'-1"],
       'at' => ['@SUM(A1)', "'@SUM(A1)"],
       'tab' => ["\t=1", "'\t=1"],
-      'carriage return' => ["\r=1", "'\r=1"],
+      'carriage return' => ["\r=1", "'\r'=1"],
       'leading quote' => ["'abc", "''abc"],
       'escaped formula' => ["'=1", "''=1"],
       'space before formula' => ['  =1+1', "'  =1+1"],
-      'newline before formula' => ["\n@SUM(A1)", "'\n@SUM(A1)"],
+      'newline before formula' => ["\n@SUM(A1)", "'\n'@SUM(A1)"],
       'space before quote' => [" 'abc", "' 'abc"],
       'space before text' => ['  abc', '  abc'],
+      'formula after semicolon' => ['/a;=1+1;b', "/a;'=1+1;b"],
+      'formula after semicolon and space' => ['/a; -1', "/a;' -1"],
+      'formula after newline' => ["/a\n=1+1", "/a\n'=1+1"],
+      'quote after semicolon' => ["/a;'b", "/a;''b"],
+      'several formulas' => ['=1;+2;@a', "'=1;'+2;'@a"],
+      'semicolon before text' => ['/a;b', '/a;b'],
     ];
   }
 

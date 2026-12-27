@@ -67,10 +67,25 @@ class CsvTraitTest extends TestCase {
       'quoted comma' => ["\"a,b\",c\n", [1 => ['a,b', 'c']]],
       'escaped quote' => ["\"say \"\"hi\"\"\",x\n", [1 => ['say "hi"', 'x']]],
       'backslash escape' => ["\"a\\\"b\",c\n", [1 => ['a\\"b', 'c']]],
+      'backslash before a doubled quote' => ["\"a\\\"\"b\",c\n", [1 => ['a\\"b', 'c']]],
+      'trailing backslash' => ["\"a,\\\",b\nc,d\n", [1 => ['a,\\', 'b'], 2 => ['c', 'd']]],
       'multi-line field counts as 1 record' => ["\"a\nb\",c\nd\n", [1 => ["a\nb", 'c'], 2 => ['d']]],
       'windows line endings' => ["a,b\r\nc,d\r\n", [1 => ['a', 'b'], 2 => ['c', 'd']]],
       'only blank records' => ["\n,\n \n", []],
     ];
+  }
+
+  /**
+   * Tests reading a file that is larger than the regular expression stack.
+   */
+  public function testReadCsvRowsLargeFile(): void {
+    $rows = 100000;
+    $file = vfsStream::newFile('data.csv')->withContent(str_repeat("\"a\\\"\"b\",\"c \"\"d\"\"\"\n", $rows))->at($this->root);
+
+    $result = $this->helper->doReadCsvRows($file->url());
+
+    $this->assertCount($rows, $result);
+    $this->assertSame(['a\\"b', 'c "d"'], $result[$rows]);
   }
 
   /**

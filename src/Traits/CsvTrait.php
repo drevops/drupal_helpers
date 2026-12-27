@@ -15,6 +15,9 @@ trait CsvTrait {
    * A record with no non-whitespace value is skipped but still counted, so the
    * keys match the record numbers a spreadsheet shows.
    *
+   * A file in the RFC 4180 format, where only a doubled quote escapes a quote,
+   * is read as such. In any other file, a backslash also escapes a quote.
+   *
    * @param string $file_path
    *   Absolute path to the CSV file.
    *
@@ -36,10 +39,13 @@ trait CsvTrait {
       throw new \RuntimeException(sprintf('Cannot open CSV file "%s".', $file_path));
     }
     // @codeCoverageIgnoreEnd
+    $escape = $this->isRfc4180Csv((string) stream_get_contents($handle)) ? '' : '\\';
+    rewind($handle);
+
     $rows = [];
     $line = 0;
 
-    while (($columns = fgetcsv($handle, escape: '\\')) !== FALSE) {
+    while (($columns = fgetcsv($handle, escape: $escape)) !== FALSE) {
       $line++;
 
       $has_value = (bool) array_filter($columns, static fn($value): bool => trim((string) $value) !== '');
@@ -52,6 +58,20 @@ trait CsvTrait {
     fclose($handle);
 
     return $rows;
+  }
+
+  /**
+   * Check whether CSV content follows the RFC 4180 quoting rules.
+   *
+   * @param string $content
+   *   The CSV content.
+   *
+   * @return bool
+   *   TRUE when every cell is either unquoted and holds no quote, or fully
+   *   quoted with each inner quote doubled.
+   */
+  protected function isRfc4180Csv(string $content): bool {
+    return preg_match('/\A(?<cell>"(?:[^"]++|"")*+"(?=[,\r\n]|\z)|[^",\r\n]*+(?=[,\r\n]|\z))(?:[,\r\n](?&cell))*+\z/', $content) === 1;
   }
 
 }
