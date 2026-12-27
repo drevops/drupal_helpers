@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Drupal\Tests\drupal_helpers\Unit;
 
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\drupal_helpers\Helpers\Redirect;
 use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,7 +55,7 @@ class RedirectHelperTest extends TestCase {
    * Tests that creating an existing redirect short-circuits without saving.
    */
   public function testCreateSkipExisting(): void {
-    $existing = $this->createMock(ContentEntityInterface::class);
+    $existing = $this->mockRedirect('old-page');
     $storage = $this->mockStorage('redirect');
     $storage->method('loadByProperties')->willReturn([$existing]);
     $storage->expects($this->never())->method('create');
@@ -91,7 +93,7 @@ class RedirectHelperTest extends TestCase {
    * Tests that createMultiple() counts only the redirects it created.
    */
   public function testCreateMultipleCountsOnlyCreated(): void {
-    $existing = $this->createMock(ContentEntityInterface::class);
+    $existing = $this->mockRedirect('existing');
     $entity = $this->createMock(ContentEntityInterface::class);
     $storage = $this->mockStorage('redirect');
     $storage->method('loadByProperties')->willReturnCallback(fn(array $properties): array => $properties['redirect_source__path'] === 'existing' ? [$existing] : []);
@@ -145,7 +147,7 @@ class RedirectHelperTest extends TestCase {
    */
   #[DataProvider('dataProviderDeleteBySource')]
   public function testDeleteBySource(?string $langcode, array $expected_properties): void {
-    $redirect = $this->createMock(ContentEntityInterface::class);
+    $redirect = $this->mockRedirect('Old-page');
     $storage = $this->mockStorage('redirect');
     $storage->expects($this->once())->method('loadByProperties')->with($expected_properties)->willReturn([1 => $redirect]);
     $storage->expects($this->once())->method('delete')->with([1 => $redirect]);
@@ -161,6 +163,21 @@ class RedirectHelperTest extends TestCase {
       'any language' => [NULL, ['redirect_source__path' => 'old-page']],
       'single language' => ['fr', ['redirect_source__path' => 'old-page', 'language' => 'fr']],
     ];
+  }
+
+  /**
+   * Tests that a redirect with another source path is not a match.
+   */
+  public function testLookupsCompareSourcePath(): void {
+    $other = $this->mockRedirect('café');
+    $created = $this->createMock(ContentEntityInterface::class);
+    $storage = $this->mockStorage('redirect');
+    $storage->method('loadByProperties')->willReturn([1 => $other]);
+    $storage->expects($this->once())->method('create')->willReturn($created);
+    $storage->expects($this->never())->method('delete');
+
+    $this->assertSame(0, $this->createRedirect()->deleteBySource('cafe'));
+    $this->assertSame($created, $this->createRedirect()->create('cafe', '/target'));
   }
 
   /**
@@ -270,6 +287,24 @@ class RedirectHelperTest extends TestCase {
     $this->expectExceptionMessage('Missing source path.');
 
     $this->invoke('validateDeleteRow', ['line' => 1, 'source' => '  ', 'target' => '', 'status_code' => '', 'language' => '']);
+  }
+
+  /**
+   * Create a redirect mock with a source path.
+   *
+   * @param string $source_path
+   *   The source path.
+   *
+   * @return \Drupal\Core\Entity\ContentEntityInterface&\PHPUnit\Framework\MockObject\MockObject
+   *   The redirect mock.
+   */
+  protected function mockRedirect(string $source_path): MockObject {
+    $items = $this->createMock(FieldItemListInterface::class);
+    $items->method('getValue')->willReturn([['path' => $source_path]]);
+    $redirect = $this->createMock(ContentEntityInterface::class);
+    $redirect->method('get')->with('redirect_source')->willReturn($items);
+
+    return $redirect;
   }
 
   /**
