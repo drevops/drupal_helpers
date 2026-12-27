@@ -314,6 +314,24 @@ class EntityHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that deleting all users warns once about the content they own.
+   */
+  public function testDeleteAllUsersReportsOwnedContent(): void {
+    $this->installSchema('user', ['users_data']);
+
+    foreach ([1 => 'admin', 2 => 'editor', 3 => 'author'] as $uid => $name) {
+      User::create(['uid' => $uid, 'name' => $name, 'status' => 1])->save();
+      Node::create(['type' => 'article', 'title' => $name, 'uid' => $uid])->save();
+    }
+
+    $this->runBatch(fn(array &$sandbox): ?string => Helper::entity($sandbox, 1)->deleteAll('user'));
+
+    $this->assertSame(2, $this->batchInvocations);
+    $this->assertSame(['Deleting the user accounts also deletes the node entities they own: 2.'], $this->messengerMessages('warning'));
+    $this->assertSame(2, $this->reporter()->count(Reporter::DELETED));
+  }
+
+  /**
    * Tests batchQuery processes only the entities selected by the query.
    */
   public function testBatchQueryTargeting(): void {
