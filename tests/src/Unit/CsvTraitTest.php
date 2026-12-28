@@ -97,6 +97,7 @@ class CsvTraitTest extends TestCase {
    */
   #[RunInSeparateProcess]
   public function testReadCsvRowsLargeFileWithoutJit(): void {
+    // cspell:ignore pcre
     ini_set('pcre.jit', '0');
 
     $this->testReadCsvRowsLargeFile();

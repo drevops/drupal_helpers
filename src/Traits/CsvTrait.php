@@ -39,9 +39,10 @@ trait CsvTrait {
       throw new \RuntimeException(sprintf('Cannot open CSV file "%s".', $file_path));
     }
     // @codeCoverageIgnoreEnd
+    $content = (string) stream_get_contents($handle);
 
     try {
-      $escape = $this->isRfc4180Csv((string) stream_get_contents($handle)) ? '' : '\\';
+      $escape = $this->isRfc4180Csv($content) ? '' : '\\';
     }
     catch (\RuntimeException $exception) {
       fclose($handle);
@@ -87,7 +88,7 @@ trait CsvTrait {
     $offset = 0;
 
     // Match 1 cell at a time, because a single match of a large file exceeds
-    // the backtrack limit of PCRE.
+    // the backtrack limit of regular expressions.
     do {
       $result = preg_match('/\G(?:"(?:[^"]++|"")*+"|[^",\r\n]*+)(?:[,\r\n]|\z)/', $content, $matches, 0, $offset);
 
