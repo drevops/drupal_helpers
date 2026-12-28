@@ -89,7 +89,7 @@ trait TreeExportTrait {
   }
 
   /**
-   * Compare two nodes by weight, falling back to a secondary string key.
+   * Compare 2 nodes by weight, falling back to a secondary string key.
    *
    * @param int $weight_a
    *   Weight of the first node.

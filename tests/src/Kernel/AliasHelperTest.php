@@ -708,7 +708,7 @@ class AliasHelperTest extends KernelTestBase {
     // A langcode-agnostic lookup still returns a match.
     $this->assertInstanceOf(PathAliasInterface::class, $this->aliasHelper->findByPath('/node/1'));
 
-    // Deleting one language leaves the other intact.
+    // Deleting 1 language leaves the other intact.
     $count = $this->aliasHelper->deleteByPath('/node/1', 'fr');
     $this->assertEquals(1, $count);
     $this->assertNull($this->aliasHelper->findByPath('/node/1', 'fr'));

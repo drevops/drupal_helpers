@@ -311,7 +311,7 @@ class FieldHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests deleting a field instance from one bundle leaves other bundles.
+   * Tests deleting a field instance from 1 bundle leaves other bundles.
    */
   public function testDeleteInstance(): void {
     $this->createBundle('bundle2');

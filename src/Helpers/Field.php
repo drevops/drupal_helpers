@@ -343,7 +343,7 @@ class Field extends HelperBase {
   }
 
   /**
-   * Wire the field onto the default form and view displays.
+   * Set the field on the default form and view displays.
    *
    * An empty component options array lets core fill in the field type's default
    * widget and formatter; a 'widget' or 'formatter' setting overrides them.

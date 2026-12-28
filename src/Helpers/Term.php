@@ -85,7 +85,7 @@ class Term extends HelperBase {
   }
 
   /**
-   * Reconcile one level of a term tree, recursing into children.
+   * Reconcile 1 level of a term tree, recursing into children.
    *
    * @param string $vocabulary
    *   Vocabulary machine name.
