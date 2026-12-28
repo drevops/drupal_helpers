@@ -117,7 +117,7 @@ class ReporterTest extends TestCase {
   }
 
   /**
-   * Tests that a record can represent more than one operation.
+   * Tests that a record can represent more than 1 operation.
    */
   public function testRecordWithCount(): void {
     $this->reporter->record(Reporter::CREATED, 'Bulk.', 5);

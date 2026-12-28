@@ -86,7 +86,7 @@ class Menu extends HelperBase {
   }
 
   /**
-   * Reconcile one level of a menu tree, recursing into children.
+   * Reconcile 1 level of a menu tree, recursing into children.
    *
    * @param string $menu_name
    *   Menu machine name.
@@ -166,7 +166,7 @@ class Menu extends HelperBase {
   }
 
   /**
-   * Assert that a link's extra fields leave the tree-defined fields alone.
+   * Assert that a link's extra fields exclude the tree-defined fields.
    *
    * @param string $title
    *   The link title, for the error message.

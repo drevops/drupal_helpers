@@ -238,7 +238,7 @@ class EntityHelperTest extends KernelTestBase {
   }
 
   /**
-   * Tests deleting nodes of one bundle leaves other bundles intact.
+   * Tests deleting nodes of 1 bundle leaves other bundles intact.
    */
   public function testDeleteAllWithBundle(): void {
     for ($i = 0; $i < 3; $i++) {

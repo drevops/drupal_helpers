@@ -254,7 +254,6 @@ function parse_methods(string $source, array $skip_methods): array {
  */
 function build_signature(string $method_name, string $raw_params, string $return_type): string {
   $params = trim($raw_params);
-  // Collapse multi-line parameters into single line.
   $params = preg_replace('/\s+/', ' ', $params);
   $params = rtrim((string) $params, ', ');
 
