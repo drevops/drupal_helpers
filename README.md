@@ -35,7 +35,7 @@
 ## Features
 
 - **Static facade** - Call every helper from a deploy hook through the `Helper` class, with 1 `use` statement.
-- **Batch processing** - Pass the hook's `$sandbox` array, and the helper splits a large job across requests.
+- **Batch processing** - Pass the hook's `$sandbox` array to split bulk updates, deletions and CSV imports across requests.
 - **Operation reporting** - Return a 1-line tally of what a run created, updated, skipped, deleted or failed.
 - **13 content and config helpers** - Manage taxonomy, menus, blocks, displays, fields, entities, config, modules, users, roles, redirects, URL aliases and translations.
 - **Drupal services** - Inject, override or decorate any helper through Drupal's service container.
@@ -75,7 +75,7 @@ function my_module_deploy_001(array &$sandbox): ?string {
 
 ### Batch a large job
 
-Pass the `$sandbox` array from your deploy hook, and the helper batches the operations across requests. It tracks `$sandbox['#finished']` for you:
+Pass the `$sandbox` array from your deploy hook, and a batched method processes 50 items per request. It tracks `$sandbox['#finished']` for you:
 
 ```php
 // Batch-update every article node:
@@ -100,6 +100,15 @@ function my_module_deploy_003(array &$sandbox): ?string {
 }
 ```
 
+The following methods run in batches:
+
+- `deleteAll()` of the entity, term, menu, redirect and alias helpers
+- `createMultiple()`, `update()`, `batchQuery()` and `batchSetField()` of the entity helper
+- `importFromCsv()` and `deleteFromCsv()` of the redirect and alias helpers
+- `batch()` and `batchEntity()` of every helper except config, display, module and translation, which take no sandbox
+
+Every other method does its work in 1 request. To change the batch size, pass it after the sandbox, such as `Helper::entity($sandbox, 200)`.
+
 A deploy hook can make several batched calls. They run in order, and each call starts after the call before it finishes:
 
 ```php
@@ -109,6 +118,74 @@ function my_module_deploy_004(array &$sandbox): ?string {
   return Helper::report();
 }
 ```
+
+### Create and export trees
+
+`createTree()` on the term and menu helpers takes a nested array. It matches each item to an existing one by name and parent. The `mode` argument sets what happens to the terms or links that the site already has:
+
+| Mode | Items the site lacks | Items the site has | Items the tree leaves out |
+| --- | --- | --- | --- |
+| `MODE_SAFE` (default) | Created | Kept as they are | Kept |
+| `MODE_UPDATE` | Created | Updated from the tree | Kept |
+| `MODE_SYNC` | Created | Updated from the tree | Deleted |
+
+An update gives the existing items the order of the tree. For a menu link, it also sets the path, the expanded state and any extra fields in the tree. A link without an `enabled` value in the tree stays enabled or disabled as it is on the site. `MODE_SYNC` with an empty tree deletes nothing and reports a warning.
+
+`exportTree()` returns the tree as an array, or as text with `FORMAT_PHP` or `FORMAT_YAML`. The mode and format constants belong to the helper class, so import `Menu` or `Term` to use them:
+
+```php
+use Drupal\drupal_helpers\Helper;
+use Drupal\drupal_helpers\Helpers\Menu;
+
+// On the site that has the menu, print it as PHP:
+print Helper::menu()->exportTree('main', Menu::FORMAT_PHP);
+
+// In your deploy hook, pass the printed tree to createTree():
+Helper::menu()->createTree('main', [
+  'Home' => '/',
+  'News' => [
+    'path' => '/news',
+    'enabled' => FALSE,
+  ],
+], Menu::MODE_UPDATE);
+```
+
+The exported tree holds names, nesting and order, plus the path and the disabled state of each menu link. The export reports a warning for each of these items:
+
+- A menu link nested under a link that a module defines. The tree leaves it out.
+- Sibling menu links with the same title, or sibling terms that have children and the same name. The tree keeps only the last of them.
+- An unpublished term. The tree holds the term without its status.
+
+A term with several parents appears under its first parent only.
+
+Check the warnings before you pass an exported tree to `MODE_SYNC`, because it deletes the links and terms that the tree leaves out.
+
+### Import and export CSV files
+
+The redirect and alias helpers read and write CSV files without a header row. The following table lists the columns, in order:
+
+| Column | Redirects | Aliases |
+| --- | --- | --- |
+| 1 | Source path, with an optional query | System path |
+| 2 | Target path or URL | Alias |
+| 3 | Optional: status code 301 (default), 302, 303, 307 or 308 | Optional: language code |
+| 4 | Optional: language code | None |
+| 5 | Optional: `0` to disable the redirect | None |
+
+An empty language column or `und` means that the redirect or alias applies to all languages. An export writes `und`. For example, this redirect file holds an enabled redirect and a disabled one:
+
+```text
+old-page,/new-page
+page?id=2,/new,301,und,0
+```
+
+`importFromCsv()` creates a redirect or alias for each row, or updates the existing one. A redirect row matches an existing redirect by its path, query and language. Without a `0` in column 5, a new redirect is enabled and an existing one keeps its state.
+
+`deleteFromCsv()` reads a file with the same columns, and uses only column 1 and the language. The row `page?id=2` deletes the redirect for that query only. The row `page` deletes the redirects for `page` with any query. An empty language column matches only the redirects and aliases that apply to all languages.
+
+To add a redirect for a source with a query, import a CSV file. `Helper::redirect()->create()` takes a source path without a query.
+
+Exports use the quoting of the CSV standard, RFC 4180, which doubles a quote inside a quoted cell. In a file that doesn't follow the standard, an import also accepts a backslash before a quote. An export puts a `'` before text that a spreadsheet would run as a formula, and an import removes it.
 
 ### Report what a run changed
 
@@ -124,16 +201,24 @@ function my_module_deploy_001(array &$sandbox): ?string {
 }
 ```
 
-To keep a batch helper such as `batchQuery()` going past failed items, pass `continue_on_error: TRUE`. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
+To keep `batch()`, `batchEntity()`, `batchQuery()` or `batchSetField()` going past failed items, pass `continue_on_error: TRUE`. Each failure counts under `failed`, and 1 warning lists the first 10 failed items with their errors.
 
 ### When a target is missing
 
-Every helper handles a missing target and bad input the same way:
+All helpers follow the same rules for a missing target and bad input:
 
 - A lookup such as `find()`, `findItem()` or `findByPath()` returns `NULL` and reports nothing.
-- A method that changes something, such as `delete()`, `updateItem()` or `grantPermissions()`, reports a skip at warning severity when its target doesn't exist. It returns `NULL`, `FALSE`, `0` or an empty array, and the deploy hook carries on.
-- Invalid input, such as an unknown permission or entity type, throws an `InvalidArgumentException`. A CSV import counts an invalid row as failed and moves on to the next row.
-- A missing or malformed file, such as a config YAML file or a CSV file, throws a `RuntimeException`.
+- A method that changes something, such as `delete()`, `updateItem()` or `grantPermissions()`, reports a skip at warning severity when its target doesn't exist. It returns `NULL`, `FALSE`, `0`, an empty array or nothing, and the deploy hook carries on.
+- Invalid input, such as an unknown permission or tree mode, throws an `InvalidArgumentException`. The exception is a CSV import, which counts an invalid row as failed and moves on to the next row.
+- A missing CSV file or config YAML file, or a config file with invalid YAML, throws a `RuntimeException`.
+
+### What a delete includes
+
+Some calls delete more than their arguments name:
+
+- `Helper::entity()->deleteAll('user')` also deletes the nodes and comments of each deleted account. Before the first deletion, a warning gives the number of nodes and comments. The accounts with the IDs 0 and 1 stay.
+- `Helper::redirect()->deleteBySource('page')` deletes the redirects for `page` with any query, such as `page?id=2`.
+- `Helper::module()->uninstall('my_module')` also uninstalls the modules that depend on `my_module`.
 
 ### What the helpers cover
 
@@ -144,12 +229,13 @@ The helpers cover these deploy hook operations:
 - Place theme blocks and create or delete block content.
 - Set or hide components on entity form and view displays.
 - Create fields with display defaults, attach them to more bundles and delete fields or instances with automatic data purging.
-- Import config YAML from modules.
+- Create, update and delete entities of any type, and process the results of an entity query.
+- Set, read and delete config values, and import config YAML from modules.
 - Install and uninstall modules, including force-removal of orphaned modules whose code is gone.
-- Create users with roles and generated passwords.
+- Create users with roles and generated passwords, and assign or remove roles.
 - Create and delete roles, and grant or revoke permissions. Unknown permissions are rejected.
 - Create, export, import (CSV round trip), delete and clean up redirects.
-- Create, find, update, import (CSV) and clean up URL aliases, with core only.
+- Create, find, update, export, import (CSV round trip) and clean up URL aliases, with core only.
 - Add or update interface translations, with context support.
 
 ### Use a helper in your own service
@@ -166,10 +252,10 @@ services:
 
 ### Helpers that need a module
 
-Each helper that depends on a module declares it in `requiredModules()`:
+The following helpers need a module:
 
 - Alias needs `path_alias`.
-- Block needs `block`.
+- Block needs `block`. Its block content methods also need `block_content`, and throw a `RuntimeException` without it.
 - Field needs `field`.
 - Menu needs `menu_link_content`.
 - Redirect needs the contributed [Redirect](https://www.drupal.org/project/redirect) module.
@@ -1120,7 +1206,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-Drupal Helpers adds no routes, forms or permissions, so site visitors can't reach it. It acts on the values your deploy hooks pass in, the CSV files you import and the config YAML files in your modules, and treats them as trusted code. Report messages pass each value through a `t()` placeholder, which escapes it.
+Drupal Helpers adds no routes, forms or permissions, so site visitors can't reach it. It acts on the values your deploy hooks pass in, the CSV files you import and the config YAML files in your modules, and treats them as trusted code. Report messages pass each value through a `t()` placeholder, which escapes it. The reporter removes terminal control characters from each message. CSV exports escape text that a spreadsheet would run as a formula.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

@@ -58,8 +58,9 @@ class Redirect extends HelperBase {
    * @param int $status_code
    *   HTTP status code. Defaults to 301.
    * @param bool $skip_existing
-   *   If TRUE, skip creating if a redirect for this source and language
-   *   already exists. Defaults to TRUE.
+   *   If TRUE, skip creating if a redirect for this source path and language
+   *   already exists. A redirect whose source has a query does not count.
+   *   Defaults to TRUE.
    * @param string|null $langcode
    *   Language code the redirect applies to, or NULL for all languages.
    *
@@ -128,7 +129,8 @@ class Redirect extends HelperBase {
   /**
    * Delete redirects by source path.
    *
-   * When no redirect matches, the call is skipped with a warning.
+   * Matches the redirects for the path with any source query. When no redirect
+   * matches, the call is skipped with a warning.
    *
    * @code
    * Helper::redirect()->deleteBySource('old-page');
