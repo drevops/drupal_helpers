@@ -343,6 +343,17 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that the order of nested query keys does not affect the match.
+   */
+  public function testSourceQueryIgnoresKeyOrder(): void {
+    $this->createQueryRedirect('page', ['filter' => ['a' => '1', 'b' => '2'], 'id' => '3'], 'internal:/target');
+    $source = 'page?id=3&filter[b]=2&filter[a]=1';
+
+    $this->assertSame('Skipped 1.', $this->redirectHelper->importFromCsv($this->writeCsv([[$source, '/target']])));
+    $this->assertSame('Deleted 1.', $this->redirectHelper->deleteFromCsv($this->writeCsv([[$source]])));
+  }
+
+  /**
    * Tests that a source without a query leaves redirects with one unchanged.
    */
   public function testSourceWithoutQueryIgnoresOtherQueries(): void {

@@ -63,7 +63,9 @@ class Term extends HelperBase {
    *   Reconciliation mode, matching terms by name within their parent:
    *   self::MODE_SAFE (default) creates missing terms and leaves existing ones
    *   untouched; self::MODE_UPDATE also re-applies the tree order to existing
-   *   terms; self::MODE_SYNC additionally deletes terms absent from the tree.
+   *   terms; self::MODE_SYNC additionally deletes terms absent from the tree. A
+   *   term has 1 weight for all of its parents, so its last position in the
+   *   tree sets the order.
    *
    * @return \Drupal\taxonomy\TermInterface[]
    *   Array of created, updated or preserved terms keyed by term ID.
@@ -94,7 +96,8 @@ class Term extends HelperBase {
    * @param string $mode
    *   Reconciliation mode.
    * @param array $existing
-   *   Existing terms indexed as [parent term ID][name] => term.
+   *   Existing terms indexed as [parent term ID][name] => term. Collects each
+   *   created term by reference.
    * @param array<int|string, bool> $kept
    *   Accumulates the IDs of reconciled terms by reference, as a set of
    *   [term ID => TRUE].
@@ -102,7 +105,7 @@ class Term extends HelperBase {
    * @return \Drupal\taxonomy\TermInterface[]
    *   Reconciled terms for this level and its descendants, keyed by term ID.
    */
-  protected function reconcileTermTree(string $vocabulary, array $tree, int $parent_tid, string $mode, array $existing, array &$kept): array {
+  protected function reconcileTermTree(string $vocabulary, array $tree, int $parent_tid, string $mode, array &$existing, array &$kept): array {
     $storage = $this->entityTypeManager->getStorage('taxonomy_term');
     $terms = [];
     $weight = 0;

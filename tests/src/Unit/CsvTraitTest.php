@@ -9,6 +9,7 @@ use org\bovigo\vfs\vfsStream;
 use org\bovigo\vfs\vfsStreamDirectory;
 use PHPUnit\Framework\Attributes\CoversTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -86,6 +87,34 @@ class CsvTraitTest extends TestCase {
 
     $this->assertCount($rows, $result);
     $this->assertSame(['a\\"b', 'c "d"'], $result[$rows]);
+  }
+
+  /**
+   * Tests reading a large file without the JIT compiler of PCRE.
+   *
+   * PCRE applies its backtrack limit differently without the compiler. A
+   * separate process keeps patterns that are already compiled out of the test.
+   */
+  #[RunInSeparateProcess]
+  public function testReadCsvRowsLargeFileWithoutJit(): void {
+    ini_set('pcre.jit', '0');
+
+    $this->testReadCsvRowsLargeFile();
+  }
+
+  /**
+   * Tests that a failed format check throws an exception.
+   */
+  #[RunInSeparateProcess]
+  public function testReadCsvRowsFormatCheckFails(): void {
+    ini_set('pcre.jit', '0');
+    ini_set('pcre.backtrack_limit', '1');
+    $file = vfsStream::newFile('data.csv')->withContent("\"a\"\"b\",c\n")->at($this->root);
+
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Cannot detect the format of CSV file "vfs://csv/data.csv": Backtrack limit exhausted.');
+
+    $this->helper->doReadCsvRows($file->url());
   }
 
   /**

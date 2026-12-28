@@ -13,6 +13,7 @@ use Drupal\Core\Url;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\drupal_helpers\Traits\CsvBatchTrait;
 use Drupal\drupal_helpers\Traits\PathUriTrait;
+use Drupal\redirect\Entity\Redirect as RedirectEntity;
 
 /**
  * Redirect helpers for deploy hooks.
@@ -450,11 +451,11 @@ class Redirect extends HelperBase {
    *   The query parameters.
    *
    * @return array
-   *   The parameters with string values, ordered by name.
+   *   The parameters with string values, ordered by name at every level.
    */
   protected function normalizeQuery(array $query): array {
     parse_str(UrlHelper::buildQuery($query), $normalized);
-    ksort($normalized);
+    RedirectEntity::sortRecursive($normalized, 'ksort');
 
     return $normalized;
   }

@@ -25,7 +25,7 @@ trait CsvTrait {
    *   Column values of each non-blank record, keyed by 1-based record number.
    *
    * @throws \RuntimeException
-   *   If the file cannot be read or opened.
+   *   If the file cannot be read or opened, or its format cannot be detected.
    */
   protected function readCsvRows(string $file_path): array {
     if (!is_readable($file_path)) {
@@ -39,7 +39,16 @@ trait CsvTrait {
       throw new \RuntimeException(sprintf('Cannot open CSV file "%s".', $file_path));
     }
     // @codeCoverageIgnoreEnd
-    $escape = $this->isRfc4180Csv((string) stream_get_contents($handle)) ? '' : '\\';
+
+    try {
+      $escape = $this->isRfc4180Csv((string) stream_get_contents($handle)) ? '' : '\\';
+    }
+    catch (\RuntimeException $exception) {
+      fclose($handle);
+
+      throw new \RuntimeException(sprintf('Cannot detect the format of CSV file "%s": %s.', $file_path, $exception->getMessage()), 0, $exception);
+    }
+
     rewind($handle);
 
     $rows = [];
@@ -69,9 +78,31 @@ trait CsvTrait {
    * @return bool
    *   TRUE when every cell is either unquoted and holds no quote, or fully
    *   quoted with each inner quote doubled.
+   *
+   * @throws \RuntimeException
+   *   If a cell cannot be checked.
    */
   protected function isRfc4180Csv(string $content): bool {
-    return preg_match('/\A(?<cell>"(?:[^"]++|"")*+"(?=[,\r\n]|\z)|[^",\r\n]*+(?=[,\r\n]|\z))(?:[,\r\n](?&cell))*+\z/', $content) === 1;
+    $length = strlen($content);
+    $offset = 0;
+
+    // Match 1 cell at a time, because a single match of a large file exceeds
+    // the backtrack limit of PCRE.
+    do {
+      $result = preg_match('/\G(?:"(?:[^"]++|"")*+"|[^",\r\n]*+)(?:[,\r\n]|\z)/', $content, $matches, 0, $offset);
+
+      if ($result === FALSE) {
+        throw new \RuntimeException(preg_last_error_msg());
+      }
+
+      if ($result === 0) {
+        return FALSE;
+      }
+
+      $offset += strlen($matches[0]);
+    } while ($offset < $length);
+
+    return TRUE;
   }
 
 }

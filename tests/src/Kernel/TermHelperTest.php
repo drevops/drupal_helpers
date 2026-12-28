@@ -268,6 +268,20 @@ class TermHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a child listed under each parent of a term is created once.
+   */
+  public function testCreateTreeSharedTermChildCreatedOnce(): void {
+    $this->termHelper->createTree('tags', ['Finance', 'Operations']);
+    $ids = $this->termIdsByName('tags');
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $storage->create(['vid' => 'tags', 'name' => 'Shared', 'parent' => [$ids['Finance'], $ids['Operations']]])->save();
+
+    $this->termHelper->createTree('tags', ['Finance' => ['Shared' => ['Child']], 'Operations' => ['Shared' => ['Child']]]);
+
+    $this->assertCount(1, $storage->loadByProperties(['vid' => 'tags', 'name' => 'Child']));
+  }
+
+  /**
    * Tests that sync mode refuses to wipe a vocabulary from an empty tree.
    */
   public function testCreateTreeSyncEmptyTreeGuard(): void {
