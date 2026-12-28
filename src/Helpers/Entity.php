@@ -155,7 +155,9 @@ class Entity extends HelperBase {
    * Delete all entities of a given type and optional bundle.
    *
    * For users, the anonymous account (uid 0) and the administrator account
-   * (uid 1) are kept.
+   * (uid 1) are kept. Core also deletes the nodes, node revisions and comments
+   * of each deleted account. A warning reports the number of nodes and comments
+   * before the first account is deleted.
    *
    * @code
    * Helper::entity()->deleteAll('node', 'article');
@@ -179,11 +181,36 @@ class Entity extends HelperBase {
 
     if ($entity_type === 'user') {
       $query->condition('uid', [0, 1], 'NOT IN');
+
+      if ($this->batchNeedsItems()) {
+        $this->reportAccountContent();
+      }
     }
 
     return $this->batchEntityQuery($query, function ($entity): void {
       $entity->delete();
     }, status: Reporter::DELETED);
+  }
+
+  /**
+   * Warn about the content that is deleted together with every account.
+   */
+  protected function reportAccountContent(): void {
+    foreach (['node', 'comment'] as $entity_type) {
+      if (!$this->entityTypeManager->hasDefinition($entity_type)) {
+        continue;
+      }
+
+      $query = $this->entityTypeManager->getStorage($entity_type)->getQuery()->accessCheck(FALSE);
+      $count = (int) $query->condition('uid', [0, 1], 'NOT IN')->count()->execute();
+
+      if ($count > 0) {
+        $this->reporter->record(Reporter::DELETED, $this->t('Deleting the user accounts also deletes the @type entities they own: @count.', [
+          '@type' => $entity_type,
+          '@count' => $count,
+        ]), 0, Reporter::SEVERITY_WARNING);
+      }
+    }
   }
 
   /**

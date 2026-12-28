@@ -324,6 +324,103 @@ class RedirectHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a source query is kept by an export and an import.
+   */
+  public function testExportImportSourceQuery(): void {
+    $this->redirectHelper->create('page', '/target');
+    $this->createQueryRedirect('page', ['id' => '2', 'tags' => ['a b', 'c']], 'internal:/target-query');
+
+    $csv_path = $this->tempFile();
+    $this->redirectHelper->exportToCsv($csv_path);
+    $this->assertSame(['page', 'page?id=2&tags%5B0%5D=a%20b&tags%5B1%5D=c'], array_column($this->readCsv($csv_path), 0));
+    $this->assertSame('Skipped 2.', $this->redirectHelper->importFromCsv($csv_path));
+
+    $hashes = $this->redirectHashes();
+    $this->redirectHelper->deleteAll();
+
+    $this->assertSame('Created 2.', $this->redirectHelper->importFromCsv($csv_path));
+    $this->assertSame($hashes, $this->redirectHashes());
+  }
+
+  /**
+   * Tests that the order of nested query keys does not affect the match.
+   */
+  public function testSourceQueryIgnoresKeyOrder(): void {
+    $this->createQueryRedirect('page', ['filter' => ['a' => '1', 'b' => '2'], 'id' => '3'], 'internal:/target');
+    $source = 'page?id=3&filter[b]=2&filter[a]=1';
+
+    $this->assertSame('Skipped 1.', $this->redirectHelper->importFromCsv($this->writeCsv([[$source, '/target']])));
+    $this->assertSame('Deleted 1.', $this->redirectHelper->deleteFromCsv($this->writeCsv([[$source]])));
+  }
+
+  /**
+   * Tests that a source without a query leaves redirects with one unchanged.
+   */
+  public function testSourceWithoutQueryIgnoresOtherQueries(): void {
+    $other = $this->createQueryRedirect('page', ['id' => '2'], 'internal:/target-query');
+
+    $this->assertSame('Created 1.', $this->redirectHelper->importFromCsv($this->writeCsv([['page', '/target']])));
+    $this->assertSame('Updated 1.', $this->redirectHelper->importFromCsv($this->writeCsv([['page', '/other']])));
+    $this->assertNotSame($other->id(), $this->redirectHelper->create('page', '/target')->id());
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
+    $storage->resetCache();
+    $this->assertCount(2, $storage->loadMultiple());
+    $reloaded = $storage->load($other->id());
+    $this->assertInstanceOf(RedirectEntity::class, $reloaded);
+    $this->assertSame('internal:/target-query', $reloaded->get('redirect_redirect')->uri);
+  }
+
+  /**
+   * Tests that a source with a query deletes the redirect of that query only.
+   */
+  public function testDeleteFromCsvSourceQuery(): void {
+    $this->redirectHelper->create('page', '/target');
+    $this->createQueryRedirect('page', ['id' => '2'], 'internal:/target-2');
+    $this->createQueryRedirect('page', ['id' => '3'], 'internal:/target-3');
+
+    $this->assertSame('Deleted 1.', $this->redirectHelper->deleteFromCsv($this->writeCsv([['page?id=2']])));
+    $this->assertSame(['internal:/target', 'internal:/target-3'], array_column($this->snapshotRedirects(), 'uri'));
+
+    $this->redirectHelper->deleteFromCsv($this->writeCsv([['page']]));
+    $this->assertSame([], $this->snapshotRedirects());
+  }
+
+  /**
+   * Tests that a source path that holds a '?' itself is still matched.
+   */
+  public function testImportSourcePathWithQuestionMark(): void {
+    $this->redirectHelper->create('page?id=2', '/old');
+
+    $this->assertSame('Updated 1.', $this->redirectHelper->importFromCsv($this->writeCsv([['page?id=2', '/new']])));
+    $this->assertSame(['internal:/new'], array_column($this->snapshotRedirects(), 'uri'));
+    $this->assertSame('Failed 1.', $this->redirectHelper->importFromCsv($this->writeCsv([['', '/new']])));
+    $this->assertSame('Created 1.', $this->redirectHelper->importFromCsv($this->writeCsv([['?id=2', '/new']])));
+  }
+
+  /**
+   * Tests that a disabled redirect stays disabled after an import.
+   */
+  public function testExportImportDisabled(): void {
+    $disabled = $this->redirectHelper->create('off', '/target');
+    $this->assertInstanceOf(RedirectEntity::class, $disabled);
+    $disabled->setUnpublished()->save();
+    $this->redirectHelper->create('on', '/target');
+
+    $csv_path = $this->tempFile();
+    $this->redirectHelper->exportToCsv($csv_path);
+    $this->assertSame([['off', '/target', '301', 'und', '0'], ['on', '/target', '301', 'und']], $this->readCsv($csv_path));
+
+    $this->redirectHelper->deleteAll();
+    $this->redirectHelper->importFromCsv($csv_path);
+    $this->assertSame(['off' => FALSE, 'on' => TRUE], $this->enabledStates());
+
+    // A row without the column keeps the state of an existing redirect.
+    $this->assertSame('Updated 2.', $this->redirectHelper->importFromCsv($this->writeCsv([['off', '/new'], ['on', '/target', '', '', '0']])));
+    $this->assertSame(['off' => FALSE, 'on' => FALSE], $this->enabledStates());
+  }
+
+  /**
    * Tests exporting when there are no redirects writes an empty file.
    */
   public function testExportToCsvEmpty(): void {
@@ -703,6 +800,63 @@ class RedirectHelperTest extends KernelTestBase {
       'front token' => ['<front>', 'route:<front>'],
       'mailto URI' => ['mailto:info@example.com', 'mailto:info@example.com'],
     ];
+  }
+
+  /**
+   * Create a redirect whose source has a query.
+   *
+   * @param string $path
+   *   Source path.
+   * @param array $query
+   *   Source query.
+   * @param string $uri
+   *   Target URI.
+   *
+   * @return \Drupal\redirect\Entity\Redirect
+   *   The saved redirect.
+   */
+  protected function createQueryRedirect(string $path, array $query, string $uri): RedirectEntity {
+    $redirect = RedirectEntity::create(['redirect_redirect' => ['uri' => $uri], 'status_code' => 301, 'language' => LanguageInterface::LANGCODE_NOT_SPECIFIED]);
+    $redirect->setSource($path, $query);
+    $redirect->save();
+
+    return $redirect;
+  }
+
+  /**
+   * Get the lookup hash of every stored redirect.
+   *
+   * @return array<int, string|null>
+   *   The hashes, in the order of creation.
+   */
+  protected function redirectHashes(): array {
+    $hashes = [];
+
+    foreach ($this->container->get('entity_type.manager')->getStorage('redirect')->loadMultiple() as $redirect) {
+      $this->assertInstanceOf(RedirectEntity::class, $redirect);
+      $hashes[] = $redirect->getHash();
+    }
+
+    return $hashes;
+  }
+
+  /**
+   * Get the enabled state of every stored redirect.
+   *
+   * @return array<string, bool>
+   *   The states, keyed by source path.
+   */
+  protected function enabledStates(): array {
+    $storage = $this->container->get('entity_type.manager')->getStorage('redirect');
+    $storage->resetCache();
+    $states = [];
+
+    foreach ($storage->loadMultiple() as $redirect) {
+      $this->assertInstanceOf(RedirectEntity::class, $redirect);
+      $states[(string) $redirect->get('redirect_source')->path] = $redirect->isPublished();
+    }
+
+    return $states;
   }
 
   /**

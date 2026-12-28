@@ -30,9 +30,18 @@ trait CsvBatchTrait {
   ];
 
   /**
-   * Leading characters that make a spreadsheet read a cell as a formula.
+   * Pattern of the positions where a spreadsheet can start a new cell.
    */
-  protected const CSV_FORMULA_PREFIXES = ['=', '+', '-', '@', "\t", "\r"];
+  protected const CSV_PART_START = '(^|[;\r\n])';
+
+  /**
+   * Pattern of the text that makes a spreadsheet read a cell as a formula.
+   *
+   * Spreadsheets can trim leading spaces before they evaluate a cell, so
+   * leading spaces and newlines are skipped. The single quote is included, so
+   * that a value which already starts with one is escaped and restored too.
+   */
+  protected const CSV_PART_FORMULA = '[ \n]*[=+\-@\t\r\']';
 
   /**
    * Parse and batch-process a CSV file, 1 handler call per row.
@@ -159,9 +168,10 @@ trait CsvBatchTrait {
   /**
    * Escape a cell that a spreadsheet would read as a formula.
    *
-   * A cell whose first character after any leading spaces and newlines is a
-   * formula character or a single quote gets a leading single quote, which
-   * unescapeCsvCell() removes.
+   * A spreadsheet can split a cell at a semicolon or a line break, so each part
+   * of the cell is escaped on its own. A part whose first character after any
+   * leading spaces and newlines is a formula character or a single quote gets a
+   * leading single quote, which unescapeCsvCell() removes.
    *
    * @param string $value
    *   The cell value.
@@ -170,15 +180,15 @@ trait CsvBatchTrait {
    *   The escaped cell value.
    */
   protected function escapeCsvCell(string $value): string {
-    return $this->startsWithCsvFormula($value) ? "'" . $value : $value;
+    return (string) preg_replace(sprintf('/%s(?=%s)/', self::CSV_PART_START, self::CSV_PART_FORMULA), "$1'", $value);
   }
 
   /**
    * Reverse escapeCsvCell().
    *
-   * Removes a leading single quote only when the rest of the cell is a value
-   * that escapeCsvCell() escapes, so other values that start with a single
-   * quote read unchanged.
+   * Removes the leading single quote of a part only when the rest of the part
+   * is a value that escapeCsvCell() escapes, so other values that start with a
+   * single quote read unchanged.
    *
    * @param string $value
    *   The cell value.
@@ -187,30 +197,7 @@ trait CsvBatchTrait {
    *   The original cell value.
    */
   protected function unescapeCsvCell(string $value): string {
-    if (!str_starts_with($value, "'")) {
-      return $value;
-    }
-
-    $rest = substr($value, 1);
-
-    return $this->startsWithCsvFormula($rest) ? $rest : $value;
-  }
-
-  /**
-   * Check whether a cell starts with a formula character or a single quote.
-   *
-   * Spreadsheets can trim leading spaces before they evaluate a cell, so
-   * leading spaces and newlines are skipped.
-   *
-   * @param string $value
-   *   The cell value.
-   *
-   * @return bool
-   *   TRUE when the first character after leading spaces and newlines is a
-   *   formula character or a single quote.
-   */
-  protected function startsWithCsvFormula(string $value): bool {
-    return in_array(substr(ltrim($value, " \n"), 0, 1), [...self::CSV_FORMULA_PREFIXES, "'"], TRUE);
+    return (string) preg_replace(sprintf("/%s'(?=%s)/", self::CSV_PART_START, self::CSV_PART_FORMULA), '$1', $value);
   }
 
   /**
@@ -266,7 +253,7 @@ trait CsvBatchTrait {
         $row = array_map(fn($cell) => is_string($cell) ? $this->escapeCsvCell($cell) : $cell, $row);
 
         // @codeCoverageIgnoreStart
-        if (fputcsv($handle, $row, escape: '\\') === FALSE) {
+        if (fputcsv($handle, $row, escape: '') === FALSE) {
           fclose($handle);
 
           throw new \RuntimeException(sprintf('Cannot write to CSV file "%s".', $file_path));

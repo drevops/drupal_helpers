@@ -292,7 +292,9 @@ class Menu extends HelperBase {
    * Export a menu to the nested tree accepted by createTree().
    *
    * Sibling links that share a title cannot both be represented and are
-   * reported with a warning during export.
+   * reported with a warning during export. The same applies to links nested
+   * under a link that a module defines. A disabled link is exported with an
+   * 'enabled' value of FALSE.
    *
    * @code
    * // Snapshot structure as data:
@@ -326,6 +328,7 @@ class Menu extends HelperBase {
     unset($links);
 
     $tree = $this->buildMenuTree($children_by_parent, '');
+    $this->reportUnreachableLinks($children_by_parent);
 
     return $this->formatTree($tree, $format);
   }
@@ -342,8 +345,9 @@ class Menu extends HelperBase {
    *
    * @return array
    *   Nested tree keyed by link title, matching the structure accepted by
-   *   createTree(). Leaf links map to a path string; links with children map to
-   *   an array with 'path' and 'children'.
+   *   createTree(). Enabled leaf links map to a path string; other links map to
+   *   an array with 'path', 'enabled' when disabled, and 'children' when there
+   *   are any.
    */
   protected function buildMenuTree(array $children_by_parent, string $parent_id): array {
     $tree = [];
@@ -361,10 +365,52 @@ class Menu extends HelperBase {
       $path = $item === NULL ? '' : $this->uriToPath((string) $item->get('uri')->getValue());
       $children = $this->buildMenuTree($children_by_parent, 'menu_link_content:' . $link->uuid());
 
-      $tree[$title] = $children !== [] ? ['path' => $path, 'children' => $children] : $path;
+      $leaf = ['path' => $path];
+
+      if (!$link->isEnabled()) {
+        $leaf['enabled'] = FALSE;
+      }
+
+      if ($children !== []) {
+        $leaf['children'] = $children;
+      }
+
+      $tree[$title] = $leaf === ['path' => $path] ? $path : $leaf;
     }
 
     return $tree;
+  }
+
+  /**
+   * Report the links that the exported tree cannot hold.
+   *
+   * The tree starts at the top level and nests under custom links only, so it
+   * leaves out a link whose ancestor is a link that a module defines.
+   *
+   * @param array $children_by_parent
+   *   Menu link entities keyed by parent plugin ID.
+   */
+  protected function reportUnreachableLinks(array $children_by_parent): void {
+    $parent_ids = [''];
+
+    while ($parent_ids !== []) {
+      $parent_id = array_pop($parent_ids);
+
+      foreach ($children_by_parent[$parent_id] ?? [] as $link) {
+        $parent_ids[] = 'menu_link_content:' . $link->uuid();
+      }
+
+      unset($children_by_parent[$parent_id]);
+    }
+
+    foreach ($children_by_parent as $links) {
+      foreach ($links as $link) {
+        $this->reporter->skipped($this->t('Menu link "@title" (id: @id) is nested under a link that is not a custom menu link; the exported tree leaves it out.', [
+          '@title' => $link->getTitle(),
+          '@id' => $link->id(),
+        ]), severity: Reporter::SEVERITY_WARNING);
+      }
+    }
   }
 
   /**

@@ -249,6 +249,39 @@ class TermHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a term with several parents matches under each of them.
+   */
+  public function testCreateTreeSyncMultipleParents(): void {
+    $this->termHelper->createTree('tags', ['Finance', 'Operations']);
+    $ids = $this->termIdsByName('tags');
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $shared = $storage->create(['vid' => 'tags', 'name' => 'Shared', 'parent' => [$ids['Finance'], $ids['Operations']]]);
+    $shared->save();
+    $storage->create(['vid' => 'tags', 'name' => 'Child', 'parent' => $shared->id()])->save();
+    $ids = $this->termIdsByName('tags');
+
+    // phpcs:ignore Squiz.Arrays.ArrayDeclaration.NoKeySpecified
+    $this->termHelper->createTree('tags', ['Finance', 'Operations' => ['Shared' => ['Child']]], Term::MODE_SYNC);
+
+    $this->assertSame($ids, $this->termIdsByName('tags'));
+    $this->assertSame(0, $this->reporter()->count(Reporter::DELETED));
+  }
+
+  /**
+   * Tests that a child listed under each parent of a term is created once.
+   */
+  public function testCreateTreeSharedTermChildCreatedOnce(): void {
+    $this->termHelper->createTree('tags', ['Finance', 'Operations']);
+    $ids = $this->termIdsByName('tags');
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $storage->create(['vid' => 'tags', 'name' => 'Shared', 'parent' => [$ids['Finance'], $ids['Operations']]])->save();
+
+    $this->termHelper->createTree('tags', ['Finance' => ['Shared' => ['Child']], 'Operations' => ['Shared' => ['Child']]]);
+
+    $this->assertCount(1, $storage->loadByProperties(['vid' => 'tags', 'name' => 'Child']));
+  }
+
+  /**
    * Tests that sync mode refuses to wipe a vocabulary from an empty tree.
    */
   public function testCreateTreeSyncEmptyTreeGuard(): void {
@@ -439,6 +472,19 @@ class TermHelperTest extends KernelTestBase {
 
     $this->assertSame(['Dup' => ['ChildB']], $this->termHelper->exportTree('tags'));
     $this->assertSame(['Parent terms share the name "Dup" at the same level; the exported tree can only keep one.'], $this->messengerMessages('warning'));
+  }
+
+  /**
+   * Tests that exporting warns about each unpublished term.
+   */
+  public function testExportTreeUnpublishedWarns(): void {
+    $this->termHelper->createTree('tags', ['News', 'Draft']);
+    $draft = $this->termHelper->find('Draft', 'tags');
+    $this->assertInstanceOf(TermInterface::class, $draft);
+    $draft->setUnpublished()->save();
+
+    $this->assertSame(['News', 'Draft'], $this->termHelper->exportTree('tags'));
+    $this->assertSame([sprintf('Term "Draft" (tid: %s) is unpublished; the exported tree does not keep this status.', $draft->id())], $this->messengerMessages('warning'));
   }
 
   /**

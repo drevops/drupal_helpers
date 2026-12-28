@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Helpers;
 
+use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Url;
 use Drupal\drupal_helpers\Report\Reporter;
 use Drupal\drupal_helpers\Traits\CsvBatchTrait;
 use Drupal\drupal_helpers\Traits\PathUriTrait;
+use Drupal\redirect\Entity\Redirect as RedirectEntity;
 
 /**
  * Redirect helpers for deploy hooks.
@@ -25,7 +28,7 @@ class Redirect extends HelperBase {
   /**
    * Names of the redirect CSV columns, in column order.
    */
-  protected const CSV_COLUMNS = ['source', 'target', 'status_code', 'language'];
+  protected const CSV_COLUMNS = ['source', 'target', 'status_code', 'language', 'enabled'];
 
   /**
    * HTTP status codes that tell a client to follow the 'Location' header.
@@ -149,7 +152,7 @@ class Redirect extends HelperBase {
       $properties['language'] = $langcode;
     }
 
-    return $this->deleteRedirects($source_path, $storage->loadByProperties($properties));
+    return $this->deleteRedirects($source_path, $this->filterBySourcePath($storage->loadByProperties($properties), $source_path));
   }
 
   /**
@@ -173,7 +176,9 @@ class Redirect extends HelperBase {
    *
    * Writes a headerless CSV with columns: source path, target path, HTTP status
    * code, and language code. The target is written without the 'internal:'
-   * scheme so the file re-imports cleanly through importFromCsv().
+   * scheme so the file re-imports cleanly through importFromCsv(). A source
+   * query follows the source path after a '?', and a disabled redirect has a
+   * fifth column with the value 0.
    *
    * @code
    * Helper::redirect()->exportToCsv('/path/to/redirects.csv');
@@ -196,10 +201,12 @@ class Redirect extends HelperBase {
    * Import redirects from a CSV file.
    *
    * CSV format (no header row):
-   * - Column 1: Source path (e.g., 'old-page')
+   * - Column 1: Source path (e.g., 'old-page'), optionally with a query (e.g.,
+   *   'old-page?id=2')
    * - Column 2: Target path (e.g., '/new-page' or 'https://example.com')
    * - Column 3: (optional) HTTP status code (default: 301)
    * - Column 4: (optional) Language code (default: all languages)
+   * - Column 5: (optional) 0 to disable the redirect (default: no change)
    *
    * Creates a redirect for each row, or updates the existing redirect for the
    * same source and language when its target or status code differs. Unchanged
@@ -232,7 +239,7 @@ class Redirect extends HelperBase {
     return $this->batchCsv($file_path, self::CSV_COLUMNS, function (array $row): string {
       [$source, $target, $status_code, $langcode] = $this->validateImportRow($row);
 
-      return $this->upsert($source, $target, $status_code, $langcode);
+      return $this->upsert($source, $target, $status_code, $langcode, trim((string) ($row['enabled'] ?? '')) === '0');
     }, 'redirects');
   }
 
@@ -240,9 +247,11 @@ class Redirect extends HelperBase {
    * Delete redirects listed in a CSV file.
    *
    * Reads the CSV format of importFromCsv() and uses only the source path and
-   * optional language columns to locate the redirects to delete. Rows with no
-   * matching redirect are skipped; malformed rows are reported with their line
-   * number and counted as failed, and the run continues.
+   * optional language columns to locate the redirects to delete. A source with
+   * a query matches that query only, and a source without one matches every
+   * query. Rows with no matching redirect are skipped; malformed rows are
+   * reported with their line number and counted as failed, and the run
+   * continues.
    *
    * @code
    * Helper::redirect()->deleteFromCsv('/path/to/remove.csv');
@@ -343,23 +352,112 @@ class Redirect extends HelperBase {
   }
 
   /**
-   * Load redirect entities matching a source path and language.
+   * Load redirect entities matching a source path, query and language.
    *
    * @param string $source_path
    *   Source path (without leading slash).
    * @param string $langcode
    *   Language code to match.
+   * @param array|null $query
+   *   Source query to match, or NULL to match any query.
    *
    * @return array<int|string, \Drupal\Core\Entity\ContentEntityInterface>
    *   Matching redirect entities, keyed by entity ID.
    */
-  protected function loadRedirects(string $source_path, string $langcode): array {
+  protected function loadRedirects(string $source_path, string $langcode, ?array $query = []): array {
+    $source_path = ltrim($source_path, '/');
     $redirects = $this->entityTypeManager->getStorage('redirect')->loadByProperties([
-      'redirect_source__path' => ltrim($source_path, '/'),
+      'redirect_source__path' => $source_path,
       'language' => $langcode,
     ]);
 
-    return array_filter($redirects, static fn(EntityInterface $redirect): bool => $redirect instanceof ContentEntityInterface);
+    $redirects = array_filter($this->filterBySourcePath($redirects, $source_path), static fn(EntityInterface $redirect): bool => $redirect instanceof ContentEntityInterface);
+
+    if ($query === NULL) {
+      return $redirects;
+    }
+
+    $query = $this->normalizeQuery($query);
+
+    return array_filter($redirects, fn(ContentEntityInterface $redirect): bool => $this->normalizeQuery($this->sourceQuery($redirect)) === $query);
+  }
+
+  /**
+   * Keep only the redirects whose source path is the requested one.
+   *
+   * The database collation can treat different characters as equal, such as
+   * 'a' and 'á'. The redirect module ignores only the case and the surrounding
+   * slashes of a source path.
+   *
+   * @param array<int|string, \Drupal\Core\Entity\EntityInterface> $redirects
+   *   Redirect entities, keyed by entity ID.
+   * @param string $source_path
+   *   Source path.
+   *
+   * @return array<int|string, \Drupal\Core\Entity\EntityInterface>
+   *   The matching redirect entities, keyed by entity ID.
+   */
+  protected function filterBySourcePath(array $redirects, string $source_path): array {
+    $normalize = static fn(string $path): string => trim(mb_strtolower($path), '/');
+
+    return array_filter($redirects, fn(EntityInterface $redirect): bool => $redirect instanceof ContentEntityInterface && $normalize($this->firstValue($redirect, 'redirect_source', 'path')) === $normalize($source_path));
+  }
+
+  /**
+   * Split a CSV source into its path and query.
+   *
+   * A redirect can hold a '?' in its source path itself. Such a redirect is
+   * matched by the whole source.
+   *
+   * @param string $source
+   *   Source path with an optional query (without leading slash).
+   * @param string $langcode
+   *   Language code to match.
+   *
+   * @return array{0: string, 1: array}
+   *   Tuple of source path and source query.
+   */
+  protected function splitSource(string $source, string $langcode): array {
+    if (!str_contains($source, '?') || $this->loadRedirects($source, $langcode) !== []) {
+      return [$source, []];
+    }
+
+    [$path, $query_string] = explode('?', $source, 2);
+    parse_str($query_string, $query);
+
+    // A source that is only a query has no path to store it with.
+    return $path === '' || $query === [] ? [$source, []] : [$path, $query];
+  }
+
+  /**
+   * Get the source query of a redirect.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $redirect
+   *   The redirect entity.
+   *
+   * @return array
+   *   The query parameters, or an empty array when the source has none.
+   */
+  protected function sourceQuery(ContentEntityInterface $redirect): array {
+    $values = $redirect->get('redirect_source')->getValue();
+
+    return (array) ($values[0]['query'] ?? []);
+  }
+
+  /**
+   * Convert query parameters to the form that a parsed query string has.
+   *
+   * @param array $query
+   *   The query parameters.
+   *
+   * @return array
+   *   The parameters with string values, ordered by name at every level.
+   */
+  protected function normalizeQuery(array $query): array {
+    parse_str(UrlHelper::buildQuery($query), $normalized);
+    RedirectEntity::sortRecursive($normalized, 'ksort');
+
+    return $normalized;
   }
 
   /**
@@ -373,18 +471,27 @@ class Redirect extends HelperBase {
    *   HTTP status code.
    * @param string $langcode
    *   Language code the redirect applies to.
+   * @param array $query
+   *   Source query.
+   * @param bool $disabled
+   *   TRUE to save the redirect as disabled.
    *
    * @return \Drupal\Core\Entity\ContentEntityInterface
    *   The saved redirect entity.
    */
-  protected function saveRedirect(string $source_path, string $target_path, int $status_code, string $langcode): ContentEntityInterface {
+  protected function saveRedirect(string $source_path, string $target_path, int $status_code, string $langcode, array $query = [], bool $disabled = FALSE): ContentEntityInterface {
     /** @var \Drupal\Core\Entity\ContentEntityInterface $redirect */
     $redirect = $this->entityTypeManager->getStorage('redirect')->create([
-      'redirect_source' => ['path' => ltrim($source_path, '/')],
+      'redirect_source' => ['path' => ltrim($source_path, '/')] + ($query === [] ? [] : ['query' => $query]),
       'redirect_redirect' => ['uri' => $this->pathToUri($target_path)],
       'status_code' => $status_code,
       'language' => $langcode,
     ]);
+
+    if ($disabled && $redirect instanceof EntityPublishedInterface) {
+      $redirect->setUnpublished();
+    }
+
     $redirect->save();
 
     return $redirect;
@@ -401,6 +508,9 @@ class Redirect extends HelperBase {
    *   HTTP status code.
    * @param string $langcode
    *   Language code the redirect applies to.
+   * @param bool $disabled
+   *   TRUE to disable the redirect. FALSE creates an enabled redirect and
+   *   leaves the state of an existing one unchanged.
    *
    * @return string
    *   The outcome status: created, updated or skipped.
@@ -408,13 +518,14 @@ class Redirect extends HelperBase {
    * @throws \InvalidArgumentException
    *   If the target cannot be built into a URL.
    */
-  protected function upsert(string $source_path, string $target_path, int $status_code, string $langcode): string {
+  protected function upsert(string $source_path, string $target_path, int $status_code, string $langcode, bool $disabled = FALSE): string {
     $source_path = ltrim($source_path, '/');
     $uri = $this->targetUri($target_path);
-    $existing = $this->loadRedirects($source_path, $langcode);
+    [$path, $query] = $this->splitSource($source_path, $langcode);
+    $existing = $this->loadRedirects($path, $langcode, $query);
 
     if ($existing === []) {
-      $this->saveRedirect($source_path, $target_path, $status_code, $langcode);
+      $this->saveRedirect($path, $target_path, $status_code, $langcode, $query, $disabled);
       $this->reporter->created($this->t('Created @code redirect: "@source" -> "@target".', [
         '@code' => $status_code,
         '@source' => $source_path,
@@ -435,6 +546,11 @@ class Redirect extends HelperBase {
 
     if ((int) $this->firstValue($redirect, 'status_code', 'value') !== $status_code) {
       $redirect->set('status_code', $status_code);
+      $changed = TRUE;
+    }
+
+    if ($disabled && $redirect instanceof EntityPublishedInterface && $redirect->isPublished()) {
+      $redirect->setUnpublished();
       $changed = TRUE;
     }
 
@@ -499,7 +615,10 @@ class Redirect extends HelperBase {
   protected function deleteRow(string $source_path, string $langcode): string {
     $source_path = ltrim($source_path, '/');
 
-    return $this->deleteRedirects($source_path, $this->loadRedirects($source_path, $langcode)) > 0 ? Reporter::DELETED : Reporter::SKIPPED;
+    [$path, $query] = $this->splitSource($source_path, $langcode);
+    $redirects = $this->loadRedirects($path, $langcode, $query === [] ? NULL : $query);
+
+    return $this->deleteRedirects($source_path, $redirects) > 0 ? Reporter::DELETED : Reporter::SKIPPED;
   }
 
   /**
@@ -539,15 +658,23 @@ class Redirect extends HelperBase {
    *   The redirect entity.
    *
    * @return array<int, string>
-   *   Columns: source path, target path, status code, language code.
+   *   Columns: source path and query, target path, status code, language code,
+   *   and '0' when the redirect is disabled.
    */
   protected function toCsvRow(ContentEntityInterface $redirect): array {
-    return [
-      $this->firstValue($redirect, 'redirect_source', 'path'),
+    $query = UrlHelper::buildQuery($this->sourceQuery($redirect));
+    $row = [
+      $this->firstValue($redirect, 'redirect_source', 'path') . ($query === '' ? '' : '?' . $query),
       $this->uriToPath($this->firstValue($redirect, 'redirect_redirect', 'uri')),
       $this->firstValue($redirect, 'status_code', 'value'),
       $this->firstValue($redirect, 'language', 'value'),
     ];
+
+    if ($redirect instanceof EntityPublishedInterface && !$redirect->isPublished()) {
+      $row[] = '0';
+    }
+
+    return $row;
   }
 
   /**

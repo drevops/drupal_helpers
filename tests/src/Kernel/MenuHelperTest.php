@@ -430,6 +430,47 @@ class MenuHelperTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a disabled link stays disabled after an export and re-creation.
+   */
+  public function testExportTreeDisabledRoundTrip(): void {
+    $tree = [
+      'Home' => '/',
+      'Hidden' => ['path' => '/hidden', 'enabled' => FALSE],
+      'Archive' => ['path' => '/archive', 'enabled' => FALSE, 'children' => ['Old' => '/old']],
+    ];
+    $this->menuHelper->createTree('main', $tree);
+    $this->assertFalse($this->findLink('Hidden')->isEnabled());
+
+    $exported = $this->menuHelper->exportTree('main');
+    $this->assertSame($tree, $exported);
+
+    $this->menuHelper->deleteAll('main');
+    $this->menuHelper->createTree('main', $exported);
+
+    $this->assertTrue($this->findLink('Home')->isEnabled());
+    $this->assertFalse($this->findLink('Hidden')->isEnabled());
+    $this->assertFalse($this->findLink('Archive')->isEnabled());
+  }
+
+  /**
+   * Tests that exporting warns about links that the tree cannot hold.
+   */
+  public function testExportTreeUnreachableWarns(): void {
+    $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
+    $nested = $storage->create(['menu_name' => 'main', 'title' => 'Nested', 'link' => ['uri' => 'internal:/nested'], 'parent' => 'system.admin']);
+    $nested->save();
+    $child = $storage->create(['menu_name' => 'main', 'title' => 'Child', 'link' => ['uri' => 'internal:/child'], 'parent' => 'menu_link_content:' . $nested->uuid()]);
+    $child->save();
+    $this->menuHelper->createTree('main', ['Home' => '/']);
+
+    $this->assertSame(['Home' => '/'], $this->menuHelper->exportTree('main'));
+    $this->assertEqualsCanonicalizing([
+      sprintf('Menu link "Nested" (id: %s) is nested under a link that is not a custom menu link; the exported tree leaves it out.', $nested->id()),
+      sprintf('Menu link "Child" (id: %s) is nested under a link that is not a custom menu link; the exported tree leaves it out.', $child->id()),
+    ], $this->messengerMessages('warning'));
+  }
+
+  /**
    * Tests that extra 'weight' and 'expanded' values replace computed ones.
    */
   public function testCreateTreeExtraFieldsOverrideComputed(): void {

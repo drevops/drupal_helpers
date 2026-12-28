@@ -238,6 +238,10 @@ class User extends HelperBase {
     $property = str_contains($user_identifier, '@') ? 'mail' : 'name';
     $users = $this->entityTypeManager->getStorage('user')->loadByProperties([$property => $user_identifier]);
 
+    // The database collation can treat different characters as equal, such as
+    // 'a' and 'á', so the match is repeated here, ignoring only the case.
+    $users = array_filter($users, static fn(UserInterface $user): bool => mb_strtolower((string) ($property === 'mail' ? $user->getEmail() : $user->getAccountName())) === mb_strtolower($user_identifier));
+
     if (count($users) > 1) {
       throw new \InvalidArgumentException(sprintf('Cannot find user "%s": %d accounts use that email.', $user_identifier, count($users)));
     }

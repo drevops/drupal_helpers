@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\drupal_helpers\Report;
 
+use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Core\Messenger\MessengerInterface;
@@ -154,6 +155,7 @@ class Reporter {
       $this->counts[$status] = ($this->counts[$status] ?? 0) + $count;
     }
 
+    $message = $this->stripControlCharacters($message);
     $this->messages[] = ['status' => $status, 'message' => (string) $message];
 
     $severity ??= $status === self::FAILED ? self::SEVERITY_WARNING : self::SEVERITY_STATUS;
@@ -167,7 +169,7 @@ class Reporter {
    *   Message to surface.
    */
   public function message(string|\Stringable $message): void {
-    $this->surface($message, self::SEVERITY_STATUS);
+    $this->surface($this->stripControlCharacters($message), self::SEVERITY_STATUS);
   }
 
   /**
@@ -232,6 +234,32 @@ class Reporter {
   public function reset(): void {
     $this->counts = [];
     $this->messages = [];
+  }
+
+  /**
+   * Remove terminal control characters from a message.
+   *
+   * Tabs and newlines are kept. Drush prints messages to a terminal, which
+   * interprets the other control characters.
+   *
+   * @param string|\Stringable $message
+   *   The message.
+   *
+   * @return string|\Stringable
+   *   The given message when it holds no control characters, otherwise its
+   *   cleaned text. Markup stays markup.
+   */
+  protected function stripControlCharacters(string|\Stringable $message): string|\Stringable {
+    $text = (string) $message;
+    // The byte pair matches the C1 controls in UTF-8. The pattern has no 'u'
+    // flag, which fails on text that is not valid UTF-8.
+    $clean = (string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F]|\xC2[\x80-\x9F]/', '', $text);
+
+    if ($clean === $text) {
+      return $message;
+    }
+
+    return $message instanceof MarkupInterface ? new FormattableMarkup($clean, []) : $clean;
   }
 
   /**
