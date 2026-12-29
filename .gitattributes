@@ -10,6 +10,7 @@ CLAUDE.md          export-ignore
 .gitignore         export-ignore
 /LICENSE           export-ignore
 CONTRIBUTING.md    export-ignore
+RELEASING.md       export-ignore
 SECURITY.md        export-ignore
 logo.png           export-ignore
 renovate.json      export-ignore
