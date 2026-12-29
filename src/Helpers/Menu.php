@@ -68,8 +68,10 @@ class Menu extends HelperBase {
    *   ID.
    *
    * @throws \InvalidArgumentException
-   *   When a link sets 'title', 'link', 'menu_name' or 'parent' as an extra
-   *   field; the tree defines these.
+   *   When the mode is not supported, when a link sets 'title', 'link',
+   *   'menu_name' or 'parent' as an extra field (the tree defines these), or
+   *   when an update of an existing link sets an extra field that does not
+   *   exist.
    */
   public function createTree(string $menu_name, array $tree, string $mode = self::MODE_SAFE): array {
     $this->assertMode($mode);
@@ -313,6 +315,9 @@ class Menu extends HelperBase {
    *
    * @return array|string
    *   The nested tree array, or a rendered PHP/YAML string.
+   *
+   * @throws \InvalidArgumentException
+   *   When the format is not supported.
    */
   public function exportTree(string $menu_name, string $format = self::FORMAT_ARRAY): array|string {
     $storage = $this->entityTypeManager->getStorage('menu_link_content');

@@ -69,6 +69,9 @@ class Term extends HelperBase {
    *
    * @return \Drupal\taxonomy\TermInterface[]
    *   Array of created, updated or preserved terms keyed by term ID.
+   *
+   * @throws \InvalidArgumentException
+   *   When the mode is not supported.
    */
   public function createTree(string $vocabulary, array $tree, string $mode = self::MODE_SAFE): array {
     $this->assertMode($mode);
@@ -309,6 +312,9 @@ class Term extends HelperBase {
    *
    * @return array|string
    *   The nested tree array, or a rendered PHP/YAML string.
+   *
+   * @throws \InvalidArgumentException
+   *   When the format is not supported.
    */
   public function exportTree(string $vocabulary, string $format = self::FORMAT_ARRAY): array|string {
     $storage = $this->entityTypeManager->getStorage('taxonomy_term');
