@@ -211,8 +211,8 @@ class Redirect extends HelperBase {
    * - Column 5: (optional) 0 to disable the redirect (default: no change)
    *
    * Creates a redirect for each row, or updates the existing redirect for the
-   * same source and language when its target or status code differs. Unchanged
-   * rows are skipped.
+   * same source and language when its target or status code differs, or when
+   * column 5 is 0 and the redirect is enabled. Unchanged rows are skipped.
    *
    * Malformed rows, including rows whose target cannot be built into a URL
    * (e.g., 'javascript:' targets), are reported with their line number and
