@@ -56,7 +56,7 @@ class Redirect extends HelperBase {
    * @param string $target_path
    *   Redirect target path (e.g., '/new-page' or 'https://example.com').
    * @param int $status_code
-   *   HTTP status code. Defaults to 301.
+   *   HTTP status code: 301, 302, 303, 307 or 308. Defaults to 301.
    * @param bool $skip_existing
    *   If TRUE, skip creating if a redirect for this source path and language
    *   already exists. A redirect whose source has a query does not count.
@@ -67,8 +67,14 @@ class Redirect extends HelperBase {
    * @return \Drupal\Core\Entity\ContentEntityInterface
    *   The created redirect, or the existing redirect for the source and
    *   language when skipped.
+   *
+   * @throws \InvalidArgumentException
+   *   If the status code is not a redirect status code, or the target cannot be
+   *   built into a URL, even when a redirect for the source already exists.
    */
   public function create(string $source_path, string $target_path, int $status_code = 301, bool $skip_existing = TRUE, ?string $langcode = NULL): ContentEntityInterface {
+    $this->assertRedirect($target_path, $status_code);
+
     $source_path = ltrim($source_path, '/');
     $langcode ??= LanguageInterface::LANGCODE_NOT_SPECIFIED;
 
@@ -112,13 +118,22 @@ class Redirect extends HelperBase {
    *   Array of redirects, each being an array with keys:
    *   - 'source': Source path.
    *   - 'target': Target path.
-   *   - 'status_code': (optional) HTTP status code. Defaults to 301.
+   *   - 'status_code': (optional) HTTP status code: 301, 302, 303, 307 or 308.
+   *     Defaults to 301.
    *   - 'langcode': (optional) Language code. Defaults to all languages.
    *
    * @return int
    *   Number of created redirects.
+   *
+   * @throws \InvalidArgumentException
+   *   If any status code is not a redirect status code, or any target cannot be
+   *   built into a URL. No redirect is created in this case.
    */
   public function createMultiple(array $redirects): int {
+    foreach ($redirects as $redirect) {
+      $this->assertRedirect($redirect['target'], $redirect['status_code'] ?? 301);
+    }
+
     return $this->countCreated(function () use ($redirects): void {
       foreach ($redirects as $redirect) {
         $this->create($redirect['source'], $redirect['target'], $redirect['status_code'] ?? 301, TRUE, $redirect['langcode'] ?? NULL);
@@ -351,6 +366,23 @@ class Redirect extends HelperBase {
     }
 
     return $code;
+  }
+
+  /**
+   * Assert that a redirect works with a target and a status code.
+   *
+   * @param string $target_path
+   *   Redirect target path.
+   * @param int $status_code
+   *   HTTP status code.
+   *
+   * @throws \InvalidArgumentException
+   *   If the status code is not one of the REDIRECT_STATUS_CODES, or the target
+   *   cannot be built into a URL.
+   */
+  protected function assertRedirect(string $target_path, int $status_code): void {
+    $this->parseStatusCode((string) $status_code);
+    $this->targetUri($target_path);
   }
 
   /**

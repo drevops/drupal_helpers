@@ -27,7 +27,7 @@ class RedirectHelperTest extends KernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['drupal_helpers', 'system', 'redirect', 'link', 'path_alias', 'user'];
+  protected static $modules = ['drupal_helpers', 'system', 'redirect', 'link', 'path_alias', 'user', 'node', 'field', 'text', 'filter'];
 
   /**
    * The redirect helper service.
@@ -129,6 +129,58 @@ class RedirectHelperTest extends KernelTestBase {
     $redirect = $this->redirectHelper->create('old-page', 'https://example.com');
     $this->assertInstanceOf(RedirectEntity::class, $redirect);
     $this->assertEquals('https://example.com', $redirect->get('redirect_redirect')->uri);
+  }
+
+  /**
+   * Tests that a wrong status code or target throws and changes no redirect.
+   *
+   * @dataProvider dataProviderCreateInvalid
+   */
+  #[DataProvider('dataProviderCreateInvalid')]
+  public function testCreateInvalid(string $target, int $status_code, string $expected_message): void {
+    $this->redirectHelper->create('existing', '/old');
+    $before = $this->snapshotRedirects();
+
+    $calls = [
+      'new source' => fn(): mixed => $this->redirectHelper->create('new', $target, $status_code),
+      'existing source' => fn(): mixed => $this->redirectHelper->create('existing', $target, $status_code),
+      'existing source without skipping' => fn(): mixed => $this->redirectHelper->create('existing', $target, $status_code, FALSE),
+      'multiple' => fn(): mixed => $this->redirectHelper->createMultiple([
+        ['source' => 'good', 'target' => '/good'],
+        ['source' => 'new', 'target' => $target, 'status_code' => $status_code],
+      ]),
+    ];
+
+    foreach ($calls as $name => $call) {
+      $message = NULL;
+
+      try {
+        $call();
+      }
+      catch (\InvalidArgumentException $exception) {
+        $message = $exception->getMessage();
+      }
+
+      $this->assertNotNull($message, sprintf('The "%s" call throws.', $name));
+      $this->assertStringContainsString($expected_message, $message);
+      $this->assertSame($before, $this->snapshotRedirects());
+    }
+  }
+
+  /**
+   * Data provider for testCreateInvalid().
+   *
+   * @return array<string, array{string, int, string}>
+   *   The target, the status code and the expected message.
+   */
+  public static function dataProviderCreateInvalid(): array {
+    return [
+      'not found status code' => ['/new', 404, 'Status code "404" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'negative status code' => ['/new', -1, 'Invalid status code "-1".'],
+      'javascript scheme' => ['javascript:alert(1)', 301, 'Invalid target "javascript:alert(1)"'],
+      'data scheme' => ['data:text/html,x', 301, 'Invalid target "data:text/html,x"'],
+      'missing route' => ['route:drupal_helpers.missing', 301, 'Invalid target "route:drupal_helpers.missing"'],
+    ];
   }
 
   /**
@@ -793,11 +845,21 @@ class RedirectHelperTest extends KernelTestBase {
     return [
       'relative path' => ['target-page', 'internal:/target-page'],
       'absolute path' => ['/target-page', 'internal:/target-page'],
+      'path with a query' => ['/target-page?a=1&b[]=2', 'internal:/target-page?a=1&b[]=2'],
+      'path with a fragment' => ['target-page#part', 'internal:/target-page#part'],
+      'path with a query and a fragment' => ['/target-page?a=1#part', 'internal:/target-page?a=1#part'],
+      'path of a route' => ['/user/login', 'internal:/user/login'],
+      'root path' => ['/', 'internal:/'],
+      'empty path' => ['', 'internal:/'],
       'external URL' => ['https://example.com', 'https://example.com'],
+      'external URL with a query and a fragment' => ['https://example.com/a?b=1#part', 'https://example.com/a?b=1#part'],
+      'internal root URI' => ['internal:/', 'internal:/'],
+      'base URI' => ['base:files/a.pdf', 'base:files/a.pdf'],
       'internal URI' => ['internal:/already-prefixed', 'internal:/already-prefixed'],
       'entity URI' => ['entity:node/1', 'entity:node/1'],
       'route URI' => ['route:<front>', 'route:<front>'],
       'front token' => ['<front>', 'route:<front>'],
+      'no link token' => ['<nolink>', 'route:<nolink>'],
       'mailto URI' => ['mailto:info@example.com', 'mailto:info@example.com'],
     ];
   }

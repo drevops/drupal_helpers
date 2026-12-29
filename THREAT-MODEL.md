@@ -48,6 +48,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
   - I19 Each `Field` method takes the entity type first and throws when it is not defined, and `delete()` removes the storage of that 1 entity type only, so a call with its arguments out of order never deletes another storage. Enforced: `src/Helpers/Field.php` `assertEntityType()` and `delete()`.
   - I24 `User::assignRoles()` and `removeRoles()` match an identifier that contains `@` against the email only. They match any other identifier against the username only. Both matches ignore the case only, whatever the database collation treats as equal. So a P1 account whose username is the target email gets no role. An email that more than 1 account shares throws. Enforced: `src/Helpers/User.php` `findUser()`.
   - I27 `User::create()` and `createMultiple()` throw when `$fields` holds a `roles` key, before they look up or create an account. The named roles of a new account come only from `$roles`. Enforced: `src/Helpers/User.php` `assertNoRolesField()`.
+  - I28 `Redirect::create()` and `createMultiple()` throw when a status code or a target fails the checks of I18 and I25, before they look up or create a redirect. `createMultiple()` checks every item before it creates the first redirect. Enforced: `src/Helpers/Redirect.php` `assertRedirect()`.
 - sinks: entity save and delete, role permission changes, module install and uninstall, messenger and logger output
 
 ### S2 CSV import and export
@@ -57,7 +58,7 @@ The GitHub repository mirrors the code to Drupal.org through `.github/workflows/
 - invariants:
   - I4 An unreadable or missing CSV file throws before any row is processed. Enforced: `src/Traits/CsvTrait.php` `readCsvRows()`.
   - I5 Row values reach report messages only through `t()` placeholders. Enforced: `src/Traits/CsvBatchTrait.php` `batchCsv()`, and each `$this->t()` call in `src/Helpers/Redirect.php` and `src/Helpers/Alias.php`.
-  - I18 A CSV redirect row saves only with status code 301, 302, 303, 307 or 308. Enforced: `src/Helpers/Redirect.php` `parseStatusCode()`.
+  - I18 A CSV redirect row saves only with status code 301, 302, 303, 307 or 308. Enforced: `src/Helpers/Redirect.php` `parseStatusCode()`, called from `validateImportRow()`.
   - I25 A CSV redirect row saves only when its target builds into a URL. A `javascript:` or `data:` target, or a route that doesn't exist, fails the row. Enforced: `src/Helpers/Redirect.php` `targetUri()`, called from `upsert()`.
   - I26 A CSV export prefixes `'` to each part of a cell, between semicolons and line breaks, whose first character after leading spaces and newlines is `=`, `+`, `-`, `@`, a tab, a carriage return or `'`, so a P1 value reaches a spreadsheet as text. The export doubles each quote and gives a backslash no special meaning. A CSV import removes that prefix from every column, lookup keys included, so a hand-written source `'=sale` matches the redirect `=sale`. Enforced: `src/Traits/CsvBatchTrait.php` `escapeCsvCell()` and `unescapeCsvCell()`.
 - sinks: redirect and path alias entity saves and deletes, the export file writes to a path P2 names

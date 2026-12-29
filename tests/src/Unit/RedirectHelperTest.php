@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drupal_helpers\Unit;
 
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Field\FieldItemListInterface;
+use Drupal\Core\Path\PathValidatorInterface;
+use Drupal\Core\PathProcessor\OutboundPathProcessorInterface;
+use Drupal\Core\Utility\UnroutedUrlAssembler;
 use Drupal\drupal_helpers\Helpers\Redirect;
 use Drupal\Tests\drupal_helpers\Traits\HelperUnitTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Unit tests for the Redirect helper service.
@@ -28,6 +34,16 @@ class RedirectHelperTest extends TestCase {
     parent::setUp();
 
     $this->setUpHelperMocks();
+    $this->setUpUrlContainer();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function tearDown(): void {
+    \Drupal::unsetContainer();
+
+    parent::tearDown();
   }
 
   /**
@@ -87,6 +103,38 @@ class RedirectHelperTest extends TestCase {
     $result = $this->createRedirect()->create('old-page', '/nouvelle', 301, TRUE, 'fr');
 
     $this->assertSame($entity, $result);
+  }
+
+  /**
+   * Tests that a wrong status code or target throws before any lookup.
+   *
+   * @dataProvider dataProviderCreateInvalid
+   */
+  #[DataProvider('dataProviderCreateInvalid')]
+  public function testCreateInvalid(string $method, array $arguments, string $expected_message): void {
+    $this->entityTypeManager->expects($this->never())->method('getStorage');
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage($expected_message);
+
+    $this->createRedirect()->{$method}(...$arguments);
+  }
+
+  /**
+   * Data provider for testCreateInvalid().
+   *
+   * @return array<string, array{string, array, string}>
+   *   The method, its arguments and the expected message.
+   */
+  public static function dataProviderCreateInvalid(): array {
+    $good = ['source' => 'good', 'target' => '/good'];
+
+    return [
+      'create, status code' => ['create', ['old', '/new', 404], 'Status code "404" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'create, zero status code' => ['create', ['old', '/new', 0], 'Status code "0" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'create, target' => ['create', ['old', 'javascript:alert(1)'], 'Invalid target "javascript:alert(1)"'],
+      'multiple, status code' => ['createMultiple', [[$good, ['source' => 'old', 'target' => '/new', 'status_code' => 200]]], 'Status code "200" is not a redirect status code (301, 302, 303, 307, 308).'],
+      'multiple, target' => ['createMultiple', [[$good, ['source' => 'old', 'target' => 'javascript:alert(1)']]], 'Invalid target "javascript:alert(1)"'],
+    ];
   }
 
   /**
@@ -287,6 +335,24 @@ class RedirectHelperTest extends TestCase {
     $this->expectExceptionMessage('Missing source path.');
 
     $this->invoke('validateDeleteRow', ['line' => 1, 'source' => '  ', 'target' => '', 'status_code' => '', 'language' => '']);
+  }
+
+  /**
+   * Set a container with the services that build a URL.
+   *
+   * No path matches a route, so an internal path builds as an unrouted URL.
+   */
+  protected function setUpUrlContainer(): void {
+    $path_validator = $this->createMock(PathValidatorInterface::class);
+    $path_validator->method('getUrlIfValidWithoutAccessCheck')->willReturn(FALSE);
+
+    $request_stack = new RequestStack();
+    $request_stack->push(Request::create('/'));
+
+    $container = new ContainerBuilder();
+    $container->set('path.validator', $path_validator);
+    $container->set('unrouted_url_assembler', new UnroutedUrlAssembler($request_stack, $this->createMock(OutboundPathProcessorInterface::class)));
+    \Drupal::setContainer($container);
   }
 
   /**
