@@ -893,6 +893,30 @@ EOD,
         "\nnew\n",
         "line1\nline2\n## Start\n\nnew\n\n[//]: # (END)\nline3",
       ],
+
+      'dollar group reference in replacement preserved' => [
+        "## Start\nold\n[//]: # (END)",
+        '## Start',
+        '[//]: # (END)',
+        'a $0 $1 ${1} b',
+        "## Start\n" . 'a $0 $1 ${1} b' . "\n[//]: # (END)",
+      ],
+
+      'backslash group reference in replacement preserved' => [
+        "## Start\nold\n[//]: # (END)",
+        '## Start',
+        '[//]: # (END)',
+        'a \0 \1 b',
+        "## Start\n" . 'a \0 \1 b' . "\n[//]: # (END)",
+      ],
+
+      'double backslash in replacement preserved' => [
+        "## Start\nold\n[//]: # (END)",
+        '## Start',
+        '[//]: # (END)',
+        'a \\\\ b',
+        "## Start\n" . 'a \\\\ b' . "\n[//]: # (END)",
+      ],
     ];
   }
 
