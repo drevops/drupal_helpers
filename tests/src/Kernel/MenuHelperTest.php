@@ -11,7 +11,6 @@ use Drupal\menu_link_content\MenuLinkContentInterface;
 use Drupal\Tests\drupal_helpers\Traits\HelperKernelTestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
@@ -598,23 +597,6 @@ class MenuHelperTest extends KernelTestBase {
     $this->assertSame(3, $this->batchInvocations);
 
     $storage->resetCache();
-    $this->assertEmpty($storage->loadByProperties(['menu_name' => 'main']));
-  }
-
-  /**
-   * Tests that deleteTree() deletes all links and triggers a deprecation.
-   */
-  #[IgnoreDeprecations]
-  public function testDeleteTreeDeprecated(): void {
-    $this->menuHelper->createTree('main', ['Home' => '/', 'About' => '/about']);
-
-    $this->expectUserDeprecationMessage('Menu::deleteTree() is deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use Menu::deleteAll() instead. See https://github.com/drevops/drupal_helpers#menu');
-
-    $result = $this->menuHelper->deleteTree('main');
-
-    $this->assertNotNull($result);
-
-    $storage = $this->container->get('entity_type.manager')->getStorage('menu_link_content');
     $this->assertEmpty($storage->loadByProperties(['menu_name' => 'main']));
   }
 
