@@ -442,7 +442,7 @@ function my_module_deploy_001(array &$sandbox): ?string {
 >  Block placement and block content helpers for deploy hooks.
 
 <details>
-  <summary>Place a plugin block into a theme region.<br/><code>place(string $plugin_id, string $theme, string $region, array $options = [], bool $skip_existing = TRUE): ?EntityInterface</code></summary>
+  <summary>Place a plugin block into a theme region.<br/><code>place(string $plugin_id, string $theme, string $region, array $options = [], bool $skip_existing = TRUE): EntityInterface</code></summary>
 
 ```php
 Helper::block()->place('system_powered_by_block', 'olivero', 'footer', [
@@ -494,7 +494,7 @@ Helper::block()->remove('olivero_system_powered_by_block');
 </details>
 
 <details>
-  <summary>Create a block content entity.<br/><code>createContent(string $bundle, array $values = [], bool $skip_existing = TRUE): ?EntityInterface</code></summary>
+  <summary>Create a block content entity.<br/><code>createContent(string $bundle, array $values = [], bool $skip_existing = TRUE): EntityInterface</code></summary>
 
 ```php
 Helper::block()->createContent('basic', [

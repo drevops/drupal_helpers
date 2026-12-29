@@ -58,10 +58,10 @@ class Block extends HelperBase {
    *   If TRUE, skip placing when a block with the resolved machine name already
    *   exists. If FALSE, replace that block. Defaults to TRUE.
    *
-   * @return \Drupal\Core\Entity\EntityInterface|null
+   * @return \Drupal\Core\Entity\EntityInterface
    *   Created or replacing block entity, or the existing one when skipped.
    */
-  public function place(string $plugin_id, string $theme, string $region, array $options = [], bool $skip_existing = TRUE): ?EntityInterface {
+  public function place(string $plugin_id, string $theme, string $region, array $options = [], bool $skip_existing = TRUE): EntityInterface {
     $id = $options['id'] ?? $this->deriveId($theme, $plugin_id);
     $storage = $this->entityTypeManager->getStorage('block');
 
@@ -212,10 +212,10 @@ class Block extends HelperBase {
    *   If TRUE and an 'info' value is given, skip creating when block content
    *   with the same 'info' already exists in the bundle. Defaults to TRUE.
    *
-   * @return \Drupal\Core\Entity\EntityInterface|null
+   * @return \Drupal\Core\Entity\EntityInterface
    *   Created block content entity, or the existing one when skipped.
    */
-  public function createContent(string $bundle, array $values = [], bool $skip_existing = TRUE): ?EntityInterface {
+  public function createContent(string $bundle, array $values = [], bool $skip_existing = TRUE): EntityInterface {
     $this->requireEntityType('block_content');
     $storage = $this->entityTypeManager->getStorage('block_content');
 
