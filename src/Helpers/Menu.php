@@ -447,30 +447,6 @@ class Menu extends HelperBase {
     }, ['menu_name' => $menu_name], status: Reporter::DELETED);
   }
 
-  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat, Drupal.Semantics.FunctionTriggerError.TriggerErrorSeeUrlFormat
-
-  /**
-   * Delete all menu links from a menu.
-   *
-   * @param string $menu_name
-   *   Menu machine name.
-   *
-   * @return string|null
-   *   Status message when finished, or NULL while in progress.
-   *
-   * @deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use
-   *   ::deleteAll() instead.
-   *
-   * @see https://github.com/drevops/drupal_helpers#menu
-   */
-  public function deleteTree(string $menu_name): ?string {
-    @trigger_error('Menu::deleteTree() is deprecated in drupal_helpers:2.5.0 and is removed from drupal_helpers:3.0.0. Use Menu::deleteAll() instead. See https://github.com/drevops/drupal_helpers#menu', E_USER_DEPRECATED);
-
-    return $this->deleteAll($menu_name);
-  }
-
-  // phpcs:enable Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat, Drupal.Semantics.FunctionTriggerError.TriggerErrorSeeUrlFormat
-
   /**
    * Find a menu link by title.
    *
