@@ -47,7 +47,8 @@ class User extends HelperBase {
    * @param array $roles
    *   Array of role machine names.
    * @param array $fields
-   *   Additional field values to set on the user entity.
+   *   Additional field values to set on the user entity, except 'roles', which
+   *   belong in $roles.
    * @param bool $skip_existing
    *   If TRUE, skip creating when an account with the same username and email
    *   already exists. Defaults to TRUE.
@@ -56,10 +57,12 @@ class User extends HelperBase {
    *   Created user entity, or the existing one when skipped.
    *
    * @throws \InvalidArgumentException
-   *   When skipping existing accounts and another account uses only the
-   *   username or only the email.
+   *   When $fields holds a 'roles' key, or when skipping existing accounts and
+   *   another account uses only the username or only the email.
    */
   public function create(string $email, array $roles = [], array $fields = [], bool $skip_existing = TRUE): UserInterface {
+    $this->assertNoRolesField($fields);
+
     $storage = $this->entityTypeManager->getStorage('user');
     $name = $fields['name'] ?? $email;
 
@@ -89,8 +92,6 @@ class User extends HelperBase {
       'pass' => $fields['pass'] ?? $this->passwordGenerator->generate(),
       'status' => $fields['status'] ?? 1,
     ] + $fields;
-
-    unset($values['roles']);
 
     /** @var \Drupal\user\UserInterface $user */
     $user = $storage->create($values);
@@ -124,12 +125,19 @@ class User extends HelperBase {
    * @param array $roles
    *   Array of role machine names to assign to all users.
    * @param array $fields
-   *   Additional field values for all users.
+   *   Additional field values for all users, except 'roles', which belong in
+   *   $roles.
    *
    * @return \Drupal\user\UserInterface[]
    *   Array of created user entities, or existing ones where skipped.
+   *
+   * @throws \InvalidArgumentException
+   *   When $fields holds a 'roles' key, or when another account uses only the
+   *   username or only the email.
    */
   public function createMultiple(array $emails, array $roles = [], array $fields = []): array {
+    $this->assertNoRolesField($fields);
+
     $users = [];
 
     foreach ($emails as $email) {
@@ -137,6 +145,21 @@ class User extends HelperBase {
     }
 
     return $users;
+  }
+
+  /**
+   * Assert that the user fields exclude the roles.
+   *
+   * @param array $fields
+   *   Additional field values supplied for the user entity.
+   *
+   * @throws \InvalidArgumentException
+   *   When the fields hold a 'roles' key.
+   */
+  protected function assertNoRolesField(array $fields): void {
+    if (array_key_exists('roles', $fields)) {
+      throw new \InvalidArgumentException('The user fields set "roles"; pass the roles in the "$roles" argument instead.');
+    }
   }
 
   /**
