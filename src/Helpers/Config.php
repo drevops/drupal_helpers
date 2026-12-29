@@ -230,6 +230,9 @@ class Config {
    * @param string $subdirectory
    *   Config subdirectory. Defaults to 'install'.
    *
+   * @throws \InvalidArgumentException
+   *   When a config name or the subdirectory is not a single path segment, or
+   *   the module does not exist.
    * @throws \RuntimeException
    *   When a config file does not exist or does not contain a mapping.
    */
