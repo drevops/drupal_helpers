@@ -472,5 +472,7 @@ function replace_content(string $haystack, string $start, string $end, string $r
 
   $pattern = '/' . preg_quote($start, '/') . '.*?' . preg_quote($end, '/') . '/s';
 
-  return (string) preg_replace($pattern, $start . PHP_EOL . $replacement . PHP_EOL . $end, $haystack);
+  // preg_replace() expands "$1", "\1" and "\\" in a replacement string, but
+  // the value a callback returns is written as is.
+  return (string) preg_replace_callback($pattern, static fn(): string => $start . PHP_EOL . $replacement . PHP_EOL . $end, $haystack);
 }
