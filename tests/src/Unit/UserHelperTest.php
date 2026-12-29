@@ -71,4 +71,40 @@ class UserHelperTest extends TestCase {
     ];
   }
 
+  /**
+   * Tests that a 'roles' field throws before the user storage is used.
+   *
+   * @dataProvider dataProviderCreateRolesFieldThrows
+   */
+  #[DataProvider('dataProviderCreateRolesFieldThrows')]
+  public function testCreateRolesFieldThrows(string $method, array $arguments): void {
+    $this->entityTypeManager->expects($this->never())->method('getStorage');
+
+    $helper = new User($this->entityTypeManager, $this->reporter, $this->createMock(PasswordGeneratorInterface::class));
+    $helper->setStringTranslation($this->translation);
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('The user fields set "roles"; pass the roles in the "$roles" argument instead.');
+
+    $helper->{$method}(...$arguments);
+  }
+
+  /**
+   * Data provider for testCreateRolesFieldThrows().
+   *
+   * @return array<string, array{string, array<int, mixed>}>
+   *   The method name and its arguments.
+   */
+  public static function dataProviderCreateRolesFieldThrows(): array {
+    return [
+      'create' => ['create', ['jane@example.com', [], ['roles' => ['editor']]]],
+      'create, roles in both arguments' => ['create', ['jane@example.com', ['editor'], ['name' => 'jane', 'roles' => ['editor']]]],
+      'create, empty roles' => ['create', ['jane@example.com', [], ['roles' => []]]],
+      'create, NULL roles' => ['create', ['jane@example.com', [], ['roles' => NULL]]],
+      'create, without skipping existing' => ['create', ['jane@example.com', [], ['roles' => ['editor']], FALSE]],
+      'create multiple' => ['createMultiple', [['jane@example.com', 'john@example.com'], [], ['roles' => ['editor']]]],
+      'create multiple, no emails' => ['createMultiple', [[], [], ['roles' => ['editor']]]],
+    ];
+  }
+
 }
