@@ -61,7 +61,7 @@ class ReporterTest extends TestCase {
     $this->messenger->expects($this->once())->method('addStatus');
     $this->messenger->expects($this->never())->method('addWarning');
 
-    $this->reporter->$method('A message.');
+    $this->reporter->{$method}('A message.');
 
     $this->assertSame(1, $this->reporter->count($status));
   }

@@ -705,7 +705,7 @@ class BatchTraitTest extends TestCase {
     $this->expectException(\RuntimeException::class);
     $this->expectExceptionMessage('boom');
 
-    $this->helper->batch(['a'], function (): void {
+    $this->helper->batch(['a'], function (): never {
       throw new \RuntimeException('boom');
     }, 'items');
   }
@@ -760,7 +760,7 @@ class BatchTraitTest extends TestCase {
       return $this->messenger;
     });
 
-    $result = $this->helper->batch($items, function (): void {
+    $result = $this->helper->batch($items, function (): never {
       throw new \RuntimeException('nope');
     }, 'rows', TRUE);
 
